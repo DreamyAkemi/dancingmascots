@@ -29,11 +29,14 @@ warn about an unknown publisher the first time: *More info, then Run anyway*.
   half/double-time correction if detection is off.
 - Closing the panel keeps the mascots dancing; the **tray icon** (near the clock) brings it back, and its
   right-click menu switches mascots on and off or quits.
-- **Mascots stay:** above other windows, like a normal window (others can cover them), or behind all
-  windows (just above the desktop). **Lock mascots** makes clicks pass straight through them (unlock from
+- **Layers, Rainmeter-style:** the **Mascots stay** setting and each mascot's own **Layer** choose between
+  above other windows, like a normal window (others can cover them), and behind all windows (just above the
+  desktop). A mascot's own layer overrides the setting for all mascots. **Lock mascots** makes clicks pass straight through them (unlock from
   the panel or the tray menu).
-- **Pause and hide while another app is fullscreen**, per monitor: a game or video on one screen doesn't
-  hide the mascots on another. **Start with Windows** adds the app to your Startup apps (it then starts
+- **Pause and hide while an app is fullscreen**, per monitor: a game or video on one screen doesn't hide
+  the mascots on another. It looks for a fullscreen app *anywhere* on the monitor, not just the window you
+  are using, so the mascots stay paused while the game runs behind a window you raised, and come back
+  only when the game is gone or minimized. **Start with Windows** adds the app to your Startup apps (it then starts
   quietly in the tray). **Bring all to the main screen** rescues mascots that ended up off-screen, and
   mascots are moved back by themselves if a monitor is unplugged. Right-click a mascot, then
   **Move to monitor**, to send it to another screen.

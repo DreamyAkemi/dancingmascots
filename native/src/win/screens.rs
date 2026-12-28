@@ -6,9 +6,11 @@ use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, H
 
 /// `MONITORINFOF_PRIMARY` (not exported by the `windows` crate).
 const MONITORINFOF_PRIMARY: u32 = 1;
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, GWL_STYLE,
+    EnumWindows, GetClassNameW, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    GWL_EXSTYLE, GWL_STYLE, WS_EX_TOOLWINDOW,
 };
 
 /// One connected monitor.
@@ -44,22 +46,54 @@ pub fn monitors() -> Vec<Monitor> {
     list
 }
 
-/// Index (into `monitors`) of the monitor another app is fullscreen on right now, if any.
-pub fn foreground_fullscreen(monitors: &[Monitor]) -> Option<usize> {
-    unsafe {
-        let hwnd: HWND = GetForegroundWindow();
-        if hwnd.is_invalid() {
-            return None;
-        }
-        let mut r = RECT::default();
-        GetWindowRect(hwnd, &mut r).ok()?;
-        let mut class = [0u16; 256];
-        let n = GetClassNameW(hwnd, &mut class).max(0) as usize;
-        let class = String::from_utf16_lossy(&class[..n]);
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
-        let rects: Vec<Rect> = monitors.iter().map(|m| m.rect).collect();
-        fullscreen_monitor(rect(r), &rects, style, &class, pid == GetCurrentProcessId())
+/// What `EnumWindows` hands our callback.
+struct Scan {
+    monitors: Vec<Rect>,
+    found: Vec<bool>,
+    own_pid: u32,
+}
+
+unsafe extern "system" fn each_window(hwnd: HWND, data: LPARAM) -> BOOL {
+    let scan = &mut *(data.0 as *mut Scan);
+    // Only real, visible, on-screen windows: not minimized, not hidden by Windows ("cloaked", which is
+    // how suspended apps stay in the list), and not tool windows (overlays, helper panels).
+    if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+        return BOOL(1);
     }
+    if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0 {
+        return BOOL(1);
+    }
+    let mut cloaked = 0u32;
+    let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut std::ffi::c_void, 4);
+    if cloaked != 0 {
+        return BOOL(1);
+    }
+    let mut r = RECT::default();
+    if GetWindowRect(hwnd, &mut r).is_err() {
+        return BOOL(1);
+    }
+    let mut class = [0u16; 256];
+    let n = GetClassNameW(hwnd, &mut class).max(0) as usize;
+    let class = String::from_utf16_lossy(&class[..n]);
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+    if let Some(i) = fullscreen_monitor(rect(r), &scan.monitors, style, &class, pid == scan.own_pid) {
+        scan.found[i] = true;
+    }
+    BOOL(1)
+}
+
+/// For each monitor: is some other app fullscreen on it right now?
+///
+/// This looks at EVERY window, not just the one you are using. A game that is still running
+/// fullscreen behind a window you just raised (alt-tab to Explorer, say) still counts, so the mascots
+/// stay paused until the game is really gone.
+pub fn fullscreen_monitors(monitors: &[Monitor]) -> Vec<bool> {
+    let mut scan = Scan { monitors: monitors.iter().map(|m| m.rect).collect(), found: vec![false; monitors.len()], own_pid: 0 };
+    unsafe {
+        scan.own_pid = GetCurrentProcessId();
+        let _ = EnumWindows(Some(each_window), LPARAM(&mut scan as *mut Scan as isize));
+    }
+    scan.found
 }

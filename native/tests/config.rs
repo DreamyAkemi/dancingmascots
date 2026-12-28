@@ -94,3 +94,20 @@ fn stacking_is_saved_and_unknown_values_fall_back() {
     }
     std::fs::remove_file(path).ok();
 }
+
+#[test]
+fn a_mascot_can_have_its_own_layer() {
+    let mut cfg = Config::default();
+    cfg.settings.stacking = Stacking::Above;
+    cfg.add_mascot("a.gif");
+    cfg.add_mascot("b.gif");
+    cfg.mascots[1].stacking = Some(Stacking::Behind);
+    assert_eq!(cfg.mascots[0].layer(cfg.settings.stacking), Stacking::Above, "follows the global setting");
+    assert_eq!(cfg.mascots[1].layer(cfg.settings.stacking), Stacking::Behind, "uses its own");
+    let path = temp("layer.json");
+    cfg.save_to(&path).unwrap();
+    let loaded = Config::load_from(&path);
+    assert_eq!(loaded.mascots[1].stacking, Some(Stacking::Behind));
+    assert_eq!(loaded.mascots[0].stacking, None);
+    std::fs::remove_file(path).ok();
+}

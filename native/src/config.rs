@@ -78,15 +78,22 @@ pub struct MascotConfig {
     pub speed: f64,
     /// The tempo at which the GIF looks right at normal speed.
     pub base_bpm: f64,
+    /// This mascot's own layer; `None` follows the setting for all mascots.
+    pub stacking: Option<Stacking>,
 }
 
 impl Default for MascotConfig {
     fn default() -> Self {
-        Self { id: 0, path: String::new(), enabled: true, x: 120, y: 160, width: 0, flip: false, speed: 1.0, base_bpm: 120.0 }
+        Self { id: 0, path: String::new(), enabled: true, x: 120, y: 160, width: 0, flip: false, speed: 1.0, base_bpm: 120.0, stacking: None }
     }
 }
 
 impl MascotConfig {
+    /// The layer this mascot uses, given the setting for all mascots.
+    pub fn layer(&self, global: Stacking) -> Stacking {
+        self.stacking.unwrap_or(global)
+    }
+
     /// The name shown in the list: the file name without its folder.
     pub fn name(&self) -> String {
         // Split on both kinds of slash so Windows paths work no matter where this runs.

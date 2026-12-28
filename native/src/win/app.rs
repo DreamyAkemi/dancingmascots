@@ -9,7 +9,7 @@
 use super::mascot::{self, Mascot};
 use super::graph;
 use super::panel::{self, Panel};
-use super::screens::{foreground_fullscreen, monitors, Monitor};
+use super::screens::{fullscreen_monitors, monitors, Monitor};
 use super::startup;
 use super::tray::{self, WM_TRAY};
 use super::util::{menu_text, message_box};
@@ -115,7 +115,7 @@ pub struct App {
     ticks: u32,
     pub history: VecDeque<Sample>,
     pub graph: Option<HWND>,
-    fullscreen_on: Option<usize>, // index of the monitor another app is fullscreen on
+    fullscreen_on: Vec<bool>, // per monitor: is another app fullscreen there?
 }
 
 static APP_PTR: AtomicPtr<App> = AtomicPtr::new(std::ptr::null_mut());
@@ -191,7 +191,7 @@ pub fn run(gifs: Vec<String>, hidden: bool) -> Result<(), String> {
             ticks: 0,
             history: VecDeque::new(),
             graph: None,
-            fullscreen_on: None,
+            fullscreen_on: Vec::new(),
         });
         APP_PTR.store(Box::into_raw(boxed), Ordering::Relaxed);
 
@@ -264,7 +264,7 @@ impl App {
         let Some(i) = self.cfg_index(id) else { return };
         keep_on_screen(&mut self.cfg.mascots[i]);
         let cfg = self.cfg.mascots[i].clone();
-        match Mascot::create(self.hinstance, self.mem_dc, &cfg, self.cfg.settings.stacking, self.cfg.settings.locked) {
+        match Mascot::create(self.hinstance, self.mem_dc, &cfg, cfg.layer(self.cfg.settings.stacking), self.cfg.settings.locked) {
             Ok(m) => {
                 self.cfg.mascots[i].width = m.width() as u32;
                 self.mascots.push(m);
@@ -380,13 +380,30 @@ impl App {
         self.remember_geometry(id, x, y, w);
     }
 
-    /// Above other windows, like a normal window, or behind everything.
+    /// The layer for all mascots that don't have their own: above other windows, like a normal
+    /// window, or behind everything.
     pub fn set_stacking(&mut self, stacking: Stacking) {
         self.cfg.settings.stacking = stacking;
-        for m in &self.mascots {
-            m.set_stacking(stacking);
-        }
+        self.apply_layers();
         self.dirty = true;
+    }
+
+    /// Give one mascot its own layer (`None` = follow the setting for all mascots).
+    pub fn set_mascot_stacking(&mut self, id: u64, stacking: Option<Stacking>) {
+        if let Some(i) = self.cfg_index(id) {
+            self.cfg.mascots[i].stacking = stacking;
+        }
+        self.apply_layers();
+        self.dirty = true;
+    }
+
+    /// Put every mascot window on its layer.
+    fn apply_layers(&self) {
+        for m in &self.mascots {
+            if let Some(c) = self.cfg.mascots.iter().find(|c| c.id == m.id) {
+                m.set_stacking(c.layer(self.cfg.settings.stacking));
+            }
+        }
     }
 
     /// Choose the output device to listen to (`None` = follow the Windows default).
@@ -457,9 +474,12 @@ impl App {
         // In "behind all windows" mode, keep pushing the mascots to the back about once a second, in
         // case something (a click on a mascot, a fullscreen app closing) brought one forward.
         self.ticks = self.ticks.wrapping_add(1);
-        if self.cfg.settings.stacking == Stacking::Behind && self.ticks % 66 == 0 {
+        if self.ticks % 66 == 0 {
             for m in &self.mascots {
-                m.set_stacking(Stacking::Behind);
+                let layer = self.cfg.mascots.iter().find(|c| c.id == m.id).map_or(self.cfg.settings.stacking, |c| c.layer(self.cfg.settings.stacking));
+                if layer == Stacking::Behind {
+                    m.set_stacking(Stacking::Behind);
+                }
             }
         }
         let tv = TempoView::new(&self.cfg.settings, self.reading.as_ref());
@@ -500,24 +520,24 @@ impl App {
 
     // ----- screens -----
 
-    /// Look for a fullscreen app and pause/hide the mascots on its monitor (every 2 s, and after changes).
+    /// Look for fullscreen apps and pause/hide the mascots on their monitors (every 2 s, and after changes).
     pub fn check_fullscreen(&mut self) {
         let screens = monitors();
-        let fs = if self.cfg.settings.pause_on_fullscreen { foreground_fullscreen(&screens) } else { None };
-        if fs != self.fullscreen_on {
-            self.fullscreen_on = fs;
-        }
+        self.fullscreen_on = if self.cfg.settings.pause_on_fullscreen {
+            fullscreen_monitors(&screens)
+        } else {
+            vec![false; screens.len()]
+        };
         self.apply_fullscreen(&screens);
     }
 
-    /// Hide the mascots that sit on the fullscreen monitor and show all the others.
+    /// Hide the mascots that sit on a monitor with a fullscreen app, and show all the others.
     fn apply_fullscreen(&mut self, screens: &[Monitor]) {
         let rects: Vec<Rect> = screens.iter().map(|m| m.rect).collect();
-        let fs = self.fullscreen_on;
         for m in &mut self.mascots {
             let (cx, cy) = m.center();
-            let on_fullscreen_monitor = fs.is_some_and(|f| f == monitor_of_point(&rects, cx, cy));
-            m.set_hidden(on_fullscreen_monitor);
+            let idx = monitor_of_point(&rects, cx, cy);
+            m.set_hidden(self.fullscreen_on.get(idx).copied().unwrap_or(false));
         }
     }
 

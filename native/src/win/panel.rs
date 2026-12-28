@@ -58,6 +58,7 @@ const IDC_MSPEED_LABEL: i32 = 133;
 const IDC_BASEBPM: i32 = 134;
 const IDC_SMALLER: i32 = 135;
 const IDC_BIGGER: i32 = 136;
+const IDC_LAYER: i32 = 137;
 
 // Notification codes (the high word of WM_COMMAND's wparam).
 const BN_CLICKED: u16 = 0;
@@ -215,7 +216,7 @@ pub unsafe fn open(hinstance: HINSTANCE) -> Option<Panel> {
     // Size the window so its CLIENT area is 470 x 556 design pixels.
     let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     let ex = WS_EX_CONTROLPARENT;
-    let mut rc = RECT { left: 0, top: 0, right: (470.0 * scale) as i32, bottom: (600.0 * scale) as i32 };
+    let mut rc = RECT { left: 0, top: 0, right: (470.0 * scale) as i32, bottom: (630.0 * scale) as i32 };
     let _ = AdjustWindowRectExForDpi(&mut rc, style, false, ex, dpi);
 
     let hwnd = CreateWindowExW(
@@ -266,7 +267,7 @@ pub unsafe fn open(hinstance: HINSTANCE) -> Option<Panel> {
         send(stack, CB_ADDSTRING, 0, l.as_ptr() as isize);
     }
     b.checkbox("Lock mascots (clicks pass through them)", IDC_LOCK, L, 226, 340);
-    b.checkbox("Pause and hide mascots while another app is fullscreen on their monitor", IDC_FULLSCREEN, L, 250, 442);
+    b.checkbox("Pause and hide mascots while an app is fullscreen on their monitor", IDC_FULLSCREEN, L, 250, 442);
     b.checkbox("Start with Windows (hidden in the tray)", IDC_STARTUP, L, 274, 340);
 
     b.label("Mascots (drop .gif files here to add them):", 0, L, 306, 380, 20);
@@ -280,13 +281,20 @@ pub unsafe fn open(hinstance: HINSTANCE) -> Option<Panel> {
     b.checkbox("Flip", IDC_FLIP, 160, 484, 60);
     b.button("Smaller", IDC_SMALLER, 250, 482, 94);
     b.button("Bigger", IDC_BIGGER, 350, 482, 94);
-    b.label("Speed:", 0, L, 518, 50, 20);
-    b.slider(IDC_MSPEED, 66, 512, 300, 10, 400, true);
-    b.label("", IDC_MSPEED_LABEL, 372, 518, 60, 20);
-    b.label("Loop looks right at:", 0, L, 552, 130, 20);
-    b.number_edit(IDC_BASEBPM, 148, 549, 52);
-    b.label("BPM", 0, 206, 552, 40, 20);
-    b.label("Closing this window keeps the mascots dancing. The tray icon (near the clock) brings it back.", 0, L, 578, 442, 20);
+    b.label("Layer:", 0, L, 518, 50, 20);
+    b.add(w!("COMBOBOX"), "", WS_TABSTOP.0 | WS_VSCROLL.0 | CBS_DROPDOWNLIST as u32, 0, IDC_LAYER, 66, 514, 390, 140);
+    let layer = child(hwnd, IDC_LAYER);
+    for label in ["Same as all mascots", "Above other windows", "Like a normal window", "Behind all windows"] {
+        let l = wide(label);
+        send(layer, CB_ADDSTRING, 0, l.as_ptr() as isize);
+    }
+    b.label("Speed:", 0, L, 548, 50, 20);
+    b.slider(IDC_MSPEED, 66, 542, 300, 10, 400, true);
+    b.label("", IDC_MSPEED_LABEL, 372, 548, 60, 20);
+    b.label("Loop looks right at:", 0, L, 582, 130, 20);
+    b.number_edit(IDC_BASEBPM, 148, 579, 52);
+    b.label("BPM", 0, 206, 582, 40, 20);
+    b.label("Closing this window keeps the mascots dancing. The tray icon (near the clock) brings it back.", 0, L, 608, 442, 20);
 
     Some(Panel { hwnd, font, ids: Vec::new(), devices: Vec::new(), populating: false, last_status: String::new() })
 }
@@ -419,12 +427,13 @@ pub fn refresh_selected() {
         p.populating = true;
         let h = p.hwnd;
         let m = current_selection_id(p).and_then(|id| cfg.mascots.iter().find(|m| m.id == id));
-        for id in [IDC_SHOW, IDC_FLIP, IDC_MSPEED, IDC_BASEBPM, IDC_REMOVE, IDC_SMALLER, IDC_BIGGER] {
+        for id in [IDC_SHOW, IDC_FLIP, IDC_MSPEED, IDC_BASEBPM, IDC_REMOVE, IDC_SMALLER, IDC_BIGGER, IDC_LAYER] {
             enable(child(h, id), m.is_some());
         }
         if let Some(m) = m {
             set_check(child(h, IDC_SHOW), m.enabled);
             set_check(child(h, IDC_FLIP), m.flip);
+            send(child(h, IDC_LAYER), CB_SETCURSEL, m.stacking.map_or(0, |l| l.index() + 1), 0);
             send(child(h, IDC_MSPEED), TBM_SETPOS, 1, (m.speed * 100.0).round() as isize);
             set_text(child(h, IDC_MSPEED_LABEL), &format!("\u{00d7}{:.2}", m.speed));
             set_text(child(h, IDC_BASEBPM), &format!("{:.0}", m.base_bpm));
@@ -517,6 +526,13 @@ unsafe fn on_command(hwnd: HWND, id: i32, code: u16) {
         (IDC_LOCK, BN_CLICKED) => {
             let on = is_checked(child(hwnd, IDC_LOCK));
             app().set_locked(on);
+        }
+        (IDC_LAYER, CBN_SELCHANGE) => {
+            if let Some(mid) = selected_id() {
+                let i = send(child(hwnd, IDC_LAYER), CB_GETCURSEL, 0, 0);
+                let layer = if i <= 0 { None } else { Some(Stacking::from_index(i as usize - 1)) };
+                app().set_mascot_stacking(mid, layer);
+            }
         }
         (IDC_FULLSCREEN, BN_CLICKED) => {
             let on = is_checked(child(hwnd, IDC_FULLSCREEN));
