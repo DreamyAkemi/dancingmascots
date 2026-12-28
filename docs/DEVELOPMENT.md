@@ -1,48 +1,50 @@
 # Development
 
-Notes for people who want to run the app from source or work on the code.
+Notes for people who want to build the app or work on the code.
 
-## Run from source
+## The native app (version 2.x, in `native/`)
 
-Needs [Node.js](https://nodejs.org) 20+ on Windows 10/11.
-
-```
-npm install
-npm start
-```
-
-## Build the installers
+Written in Rust. Needs [Rust](https://rustup.rs) (stable) on Windows 10/11 to run; the core logic and tests
+also build on Linux and macOS.
 
 ```
-npm run dist     # output goes to dist/ (an installer and a portable .exe)
+cd native
+cargo test                 # the tests (tempo, listening chain, GIFs, settings, fullscreen rule)
+cargo build --release      # produces target/release/dancing-mascots-native.exe on Windows
 ```
 
-GitHub Actions also builds them on every push to `main` and on version tags (`v*`); a tag build attaches
-the files to a GitHub Release.
+The Windows-only code can be compile-checked from Linux with
+`rustup target add x86_64-pc-windows-gnu && cargo check --target x86_64-pc-windows-gnu`.
 
-## Tests
-
-```
-npm test         # tempo/beat detection against synthetic drum tracks, plus fullscreen detection logic
-```
-
-## Code map
+### Code map
 
 | File | Role |
 | --- | --- |
-| `src/main/main.js` | Main process: config, overlay windows, tray, IPC, input validation |
-| `src/renderer/control.js` | Control panel UI + audio capture and tempo analysis |
-| `src/renderer/overlay.js` | One mascot window: GIF playback, speed, beat bounce, drag/resize |
-| `src/main/fullscreen.js` | Fullscreen-app detection (Win32 via koffi) |
-| `src/shared/tempo.js` | Tempo/beat detection and speed maths (unit-tested) |
+| `src/tempo.rs` | Tempo and beat tracking (comb filter, hold-the-last-confident-tempo, optional double-time preference) |
+| `src/analyser.rs` | Turns audio into tempo readings: mono mix, FFT, spectral flux, silence handling |
+| `src/gifload.rs`, `src/scale.rs` | GIF decoding and compositing, scaling to the shown size, playback timing |
+| `src/config.rs` | The saved settings and mascot library (JSON, validated on load) |
+| `src/fullscreen.rs` | The rule for "another app is fullscreen on this monitor" |
+| `src/audio.rs` | Windows audio capture (WASAPI loopback through `cpal`) with automatic reconnecting |
+| `src/win/` | The Windows app: mascot windows, control panel, tray icon, tempo graph, screens, startup entry |
 
-## Security notes
+Everything that doesn't touch Windows lives in the library crate (`mascots_core`) and is covered by tests in
+`native/tests/`.
 
-- Windows run with Node integration because they read your GIF files directly, so they only ever load
-  the app's own local pages: navigation and `window.open` are blocked, and each page has a strict
-  Content-Security-Policy.
-- All IPC messages and the saved `config.json` are validated (known keys, types, ranges); nothing from
-  them is inserted as HTML.
-- GIFs are size-limited (100 MB, 4096 px, 3000 frames). Only audio capture permission is granted.
-- The app makes no network connections and collects nothing.
-- The Windows builds are unsigned (SmartScreen warning on first run).
+### Releases
+
+GitHub Actions (`.github/workflows/native.yml`) builds and tests on Windows for every push. Pushing a tag
+like `v2.0.0` also publishes a GitHub release with the `.exe` and `native/RELEASE_NOTES.md`.
+
+## The older Electron app (version 1.x, in `src/`)
+
+No longer developed. Needs [Node.js](https://nodejs.org) 20+.
+
+```
+npm install
+npm start          # run it
+npm test           # tempo and fullscreen-rule tests
+npm run dist       # installer and portable .exe in dist/
+```
+
+Its workflow (`.github/workflows/build.yml`) only runs for `v1.*` tags or by hand.

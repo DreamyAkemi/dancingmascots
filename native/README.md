@@ -9,10 +9,10 @@ device**. The Electron app in the repository root keeps shipping as 1.x until th
 | # | Stage | Status |
 | --- | --- | --- |
 | 1 | **Tempo engine**: port of `src/shared/tempo.js`, same tests plus a "120 BPM must not read as 60" test | done (`src/tempo.rs`, `tests/tempo.rs`) |
-| 2 | One transparent mascot window playing a GIF (Win32 layered window, GIF frames pre-scaled to the shown size). Speed comes from a BPM you set; real audio is stage 3 | built, **needs a test on Windows** |
-| 3 | Audio capture with an output-device picker (WASAPI loopback through `cpal`), FFT and spectral flux, silence handling, reconnect after device changes | built, **needs a test on Windows** (analysis tested with synthetic audio; the device code can only be tested by running it) |
-| 5 | Multi-monitor, pause on fullscreen, launch at startup, tempo history graph | built (the decision rule and settings are tested; the windows are not) |
-| 4 | Control panel and tray icon (the panel window only exists while open, so idle memory stays tiny), several mascots, saved settings | built, **needs a test on Windows** (settings file logic is tested; the windows can only be tested by running them) |
+| 2 | One transparent mascot window playing a GIF (Win32 layered window, GIF frames pre-scaled to the shown size). Speed comes from a BPM you set; real audio is stage 3 | done |
+| 3 | Audio capture with an output-device picker (WASAPI loopback through `cpal`), FFT and spectral flux, silence handling, reconnect after device changes | done |
+| 5 | Multi-monitor, pause on fullscreen, launch at startup, tempo history graph | done |
+| 4 | Control panel and tray icon (the panel window only exists while open, so idle memory stays tiny), several mascots, saved settings | done |
 | 5 | Multi-monitor, pause on fullscreen, launch at startup, installer | |
 
 ## Trying it

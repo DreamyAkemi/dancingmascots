@@ -16,140 +16,131 @@ It works with Spotify, YouTube, games, anything that plays through your speakers
 
 ## Features
 
-- **Dances to the beat.** Detects the tempo of whatever is playing and adjusts each GIF's speed to match.
-- **As many mascots as you like.** Move and resize each one freely, on any monitor.
-- **Easy to manage.** Drag GIFs onto the app to add them, switch each one on or off with a click.
-- **Full control when you want it.** Per-mascot speed, a global speed, manual BPM and tap tempo.
-- **Bounce on the beat** (optional): mascots pulse with every beat.
-- **Stays out of your way.** Lives in the system tray, can pause itself while a game or video is
-  fullscreen, and can start with Windows.
-- **Light on your PC.** Uses little CPU, and almost none while the music is off.
-- **Private.** No account, no internet connection, nothing is collected.
+- **Dances to the beat.** Detects the tempo of the sound on your PC and matches each GIF's speed to it.
+- **You choose what it listens to.** Pick any output device, for example your music device, so voice chat
+  on another device never makes them dance.
+- **As many mascots as you like.** Move, resize, flip and speed up each one individually, on any monitor.
+- **Layers, like Rainmeter.** Above other windows, like a normal window, or behind everything: for all
+  mascots, or one by one.
+- **Stays out of the way.** Lock them so clicks pass through, hide them automatically while a game or
+  video is fullscreen on their monitor, start with Windows quietly in the tray.
+- **Tiny.** One small `.exe` with nothing to install and no browser inside.
+- **Private.** No account, no internet connection, nothing recorded or collected.
 
 ## Download
 
 1. Go to the [**Releases** page](https://github.com/DreamyAkemi/dancingmascots/releases) and download the
-   latest version:
-   - **`Dancing Mascots Setup x.y.z.exe`** installs the app like any other program (recommended).
-   - **`Dancing Mascots x.y.z.exe`** is the portable version: no install, just run it.
-2. Run it. Windows 10 or 11 is required.
+   latest **`DancingMascots-v2.x.x.exe`**.
+2. Put it anywhere you like and run it. Windows 10 or 11 (64-bit) is required.
 
 > **"Windows protected your PC" / "Unknown publisher"?** The app isn't signed with a paid certificate, so
 > Windows shows this for any new app. Click **More info**, then **Run anyway**.
 
 ## Getting started
 
-1. **Add some GIFs.** Drag `.gif` files onto the window, or click **+ Add GIFs**. They appear on your
-   desktop right away.
-2. **Play some music.** The status in the top right turns green and shows **Playing**, and the big number is
-   the detected tempo in BPM.
-3. **Arrange them.** Drag a mascot to move it, drag its bottom-right corner or scroll over it to resize it.
+1. **Run the app.** The control panel opens.
+2. **Add some GIFs.** Click **Add GIFs...**, or drop `.gif` files onto the panel (or onto the `.exe`).
+3. **Play some music.** The status at the top says what it hears and the tempo it found.
+4. **Arrange them.** Drag a mascot to move it, scroll over it (or use **Smaller / Bigger**) to resize it.
 
-That's it. Close the window and the app keeps running in the system tray (next to the clock). Click the
-tray icon to open it again, and right-click it to quit.
+Close the panel and the mascots keep dancing. The tray icon (near the clock) brings the panel back, and its
+right-click menu switches mascots on and off, locks them, or quits.
 
 > **Tip:** GIFs with a **transparent background** look best, because they dance directly on your desktop.
-> A GIF with a solid background shows up as a rectangle. The app doesn't come with any GIFs, so bring your own.
+> A GIF with a solid background shows up as a rectangle. The app comes with no GIFs: bring your own.
 
-## The controls
+## The control panel
 
-### Tempo
+### Sound and tempo
 
 | Control | What it does |
 | --- | --- |
-| **Audio source** | *System audio* picks up whatever you hear. Choose a specific input instead if you need to. |
-| **Auto-detect / Manual** | Let the app detect the tempo, or type your own BPM. |
-| **Tap** | Tap along to a song 3 or more times to set the BPM yourself (switches to Manual). |
-| **Detection looks wrong?** | Press **½×** or **2×** if the app picks half or double the real tempo. |
-| **All mascots speed** | Makes every mascot faster or slower. |
-| **Bounce on the beat** | Makes mascots pulse with each beat. The slider sets how strong. |
+| **Listen to** | The output device it hears. *Follow the Windows default output* tracks whatever Windows uses; or pick a specific device. It reconnects by itself if the device changes. |
+| **Follow the music's tempo / Manual** | Use the detected tempo, or type your own BPM. |
+| **If the tempo looks wrong** | **½×** or **2×** fixes a detection that is half or double the real tempo. |
+| **Prefer the faster tempo** | For fast music (drum & bass, hardstyle...) that would otherwise read as half its tempo, e.g. 87 instead of 174. Off by default, because some real songs are slow. |
+| **All mascots' speed** | Makes every mascot faster or slower. |
+| **Tempo history...** | A graph of the last three minutes: the tempo in use, the raw detections, and silences. |
 
-The tempo takes a few seconds to lock on when a song starts. If a part of the song has no clear beat
-(like an intro or a breakdown), the app keeps the last tempo it was sure about. The **Tempo history**
-graph shows how it's doing.
+The status line always shows the detected tempo and what the double-time reading would be.
 
 ### Behaviour
 
 | Option | What it does |
 | --- | --- |
-| **Keep mascots above other windows** | On: always visible. Off: other windows can cover them. |
-| **Pause & hide while another app is fullscreen** | Saves performance during games and videos. Only affects mascots on that monitor. |
-| **Restart app** | Restarts the app. Use it if a mascot you just added shows a white box. |
-| **Launch at Windows startup** | Starts the app hidden in the tray when you log in. |
+| **Mascots stay** | The layer for all mascots: *above other windows*, *like a normal window* (others can cover them), or *behind all windows* (just above the desktop). |
+| **Lock mascots** | Clicks pass straight through them. Unlock here or from the tray menu. |
+| **Pause and hide while an app is fullscreen** | Per monitor. A fullscreen game or video on one screen doesn't hide the mascots on another. They come back when the app closes or is minimized. |
+| **Start with Windows** | Starts the app quietly in the tray when you log in. |
 
 ### Each mascot
 
 | Control | What it does |
 | --- | --- |
-| **On / Off** | Shows or hides the mascot. Your setup is remembered. |
-| **✕** | Removes it from your list. |
+| **Show on desktop / Flip** | Switch a mascot on or off, or mirror it. |
+| **Smaller / Bigger** | Resize it. (Scrolling over the mascot works too.) |
+| **Layer** | Its own layer, or *Same as all mascots*. |
 | **Speed** | Makes this one mascot faster or slower than the others. |
-| **Loop looks right at ... BPM** | The song tempo at which this GIF looks right at normal speed (120 by default). Raise it for a GIF that is already fast, lower it for a slow one. |
-| **Auto half/double speed** | Plays the GIF at half or double speed instead of an extreme one when the song is much faster or slower than its natural tempo. Off by default. |
-| **flip** | Mirrors the GIF. |
+| **Loop looks right at ... BPM** | The tempo at which this GIF looks right at normal speed (120 by default). Raise it for a GIF that is already fast, lower it for a slow one. |
+| **Bring all to the main screen** | Gathers every mascot onto your main monitor. |
 
-**On the mascot itself:** drag to move, drag the corner or scroll to resize, and **right-click** for flip,
-speed presets, *Move to monitor*, lock and unload. **Lock overlays (click-through)** at the bottom of the
-panel makes mascots ignore the mouse; unlock from the panel or the tray menu.
+**On the mascot itself:** drag to move, scroll over the picture to resize, and right-click for flip, lock,
+*Move to monitor*, hide, and the panel. Clicks pass through the transparent parts of a GIF.
 
 ## Troubleshooting
 
-**The mascots stopped reacting after I reconnected my headset / woke my PC.**
-The app reconnects to the sound by itself (when a device changes, after sleep, and every so often while it hears
-nothing). The panel shows which device it is listening to: **"System audio" always follows the Windows default
-output device**. If your music plays on a different device than that one, change the default in
-*Settings → System → Sound → Output* and the mascots pick it up within a few seconds.
-
-**I want the mascots to ignore voice chat.**
-Because the app only listens to the Windows *default* output, set your music device as the default and have your
-voice app (Discord, a game's chat...) play on another device. Many headsets and tools (for example SteelSeries
-Sonar's Chat / Gaming / Media outputs) already split sound this way.
-
 **The mascots don't move.**
-Check that the status says *Playing*. The app listens to your default output device, so make sure the sound
-is actually playing through it. You can also try another **Audio source**, or switch to **Manual** and set a BPM.
+Look at the status line at the top of the panel. *"Listening to ..."* with a tempo means it hears sound. If it
+says *"No sound on ..."*, your music is playing on a different device than the one it listens to: open
+**Listen to** and pick the device your music uses (or make that device the Windows default output).
 
 **They dance at the wrong speed.**
-Press **½×** or **2×**, tap the tempo yourself, or adjust the speed sliders. Some songs (very fast ones,
-or ones with tempo changes) are hard to read automatically.
+Try **½×** or **2×**, or **Prefer the faster tempo** for fast music, or tap in your own BPM with **Manual**.
+Songs with tempo changes or no clear beat are hard to read; during a beatless intro or breakdown the app
+holds the last tempo it was sure about.
 
-**A mascot disappeared or is off-screen.**
-Click **Reset positions** at the bottom of the panel. If you unplug a monitor, mascots on it move to your
-main screen automatically.
+**The mascots vanish while I play a game.**
+That is **Pause and hide while an app is fullscreen**. Untick it to keep them showing.
 
-**A mascot I just added has a white box around it.**
-This is a known glitch on some Windows PCs. Click **Restart app** in the panel (the panel also offers it right
-after you add a GIF). Your mascots come straight back and the box is gone. If a GIF still has a solid
-background after restarting, the picture itself isn't transparent (chat apps and some download sites flatten
-transparency when a GIF is re-saved), so try the original file.
+**A mascot is off-screen or I can't click it.**
+Click **Bring all to the main screen**. If clicks pass through mascots, **Lock mascots** is on: untick it in
+the panel or the tray menu.
 
-**I can't grab a mascot.**
-**Lock overlays** is probably on. Untick it in the panel, or in the tray menu.
+**A GIF has a white or black box around it.**
+It probably has a solid background baked into the picture (chat apps and some download sites flatten
+transparency when a GIF is re-saved). Try the original file.
 
-**Where is the window?**
-Click the app's icon in the system tray (bottom right, near the clock; you may need to open the little ^ arrow).
+**Where is my panel?**
+Click the app's icon in the system tray (near the clock; you may need the little ^ arrow).
 
-## Keeping it light with many mascots
+## Keeping it light
 
-The app itself needs a fixed amount of memory, and then each mascot adds to it. How much a mascot adds depends
-on its GIF: **memory and processor use grow with width × height × number of frames.** Mascots are shown at
-roughly 250 to 300 pixels, so a GIF that is much bigger than that carries a lot of detail you never see.
-
-- **Shrink big GIFs.** Resizing a 480 px GIF to about 300 px (for example with ezgif.com's *Resize* tool, then
-  *Optimize*) makes it use noticeably less memory and processor, with no visible difference at that size.
-  GIFs with fewer frames help too.
-- **Switch off mascots you aren't using** with their On/Off switch.
+Memory and processor use grow with a GIF's width x height x number of frames, and mascots are shown at
+around 250 to 300 pixels. A GIF much bigger than that carries detail you never see: resizing it to about
+300 px (for example with ezgif.com's *Resize* and *Optimize* tools) makes it cheaper with no visible
+difference. Switch off mascots you aren't using, too.
 
 ## Privacy
 
-Dancing Mascots works entirely on your PC. It never connects to the internet, doesn't record or store your audio
-(it only measures the beat as it plays), and collects nothing. Your settings are saved in a small file on your
-computer.
+Dancing Mascots works entirely on your PC. It never connects to the internet. It listens to the sound your PC
+plays only to measure its beat and tempo; nothing is recorded or stored. Your settings are one small file in
+`%APPDATA%\DancingMascotsNative`.
+
+## Uninstalling
+
+Untick **Start with Windows**, quit from the tray menu, then delete the `.exe` and the
+`%APPDATA%\DancingMascotsNative` folder.
+
+## The older version
+
+The first version (1.x) was built with Electron (a browser engine inside the app) and is still available
+under [Releases](https://github.com/DreamyAkemi/dancingmascots/releases) as v1.0.1. It is no longer developed.
 
 ## Credits and license
 
 Made by [DreamyAkemi](https://github.com/DreamyAkemi) with help from Claude. Free and open source under the
-[MIT license](LICENSE). Built with [Electron](https://www.electronjs.org/),
-[gifuct-js](https://github.com/matt-way/gifuct-js) and [koffi](https://koffi.dev/).
+[MIT license](LICENSE). Built in Rust with [cpal](https://github.com/RustAudio/cpal),
+[windows-rs](https://github.com/microsoft/windows-rs), [gif](https://github.com/image-rs/image-gif),
+[realfft](https://github.com/HEnquist/realfft) and [serde](https://serde.rs/).
 
-Want to run it from source or help out? See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Want to build it or help out? See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

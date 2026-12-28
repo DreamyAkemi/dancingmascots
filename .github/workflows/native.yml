@@ -1,8 +1,13 @@
 name: Native build
+# The native (Rust) app, version 2.x. Builds on every push so every branch has a downloadable .exe
+# under Actions, and publishes a GitHub release when a tag like v2.0.0 is pushed.
 on:
   push:
-    paths: ['native/**', '.github/workflows/native.yml']
+    branches: ['**']
+    tags: ['v2.*']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -17,5 +22,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: DancingMascots-native-windows
-          path: native/target/release/*.exe
-          if-no-files-found: ignore
+          path: native/target/release/dancing-mascots-native.exe
+          if-no-files-found: error
+      - name: Name the release file
+        if: startsWith(github.ref, 'refs/tags/v2.')
+        run: Copy-Item target/release/dancing-mascots-native.exe "../DancingMascots-${{ github.ref_name }}.exe"
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v2.')
+        with:
+          name: Dancing Mascots ${{ github.ref_name }}
+          body_path: native/RELEASE_NOTES.md
+          files: DancingMascots-${{ github.ref_name }}.exe
