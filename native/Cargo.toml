@@ -1,0 +1,19 @@
+[package]
+name = "dancing-mascots-native"
+version = "0.1.0"
+edition = "2021"
+description = "Native (no browser) version of Dancing Mascots: desktop GIF dancers that follow the tempo of your music"
+license = "MIT"
+
+[lib]
+name = "mascots_core"
+path = "src/lib.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
