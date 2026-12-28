@@ -37,11 +37,19 @@ pub fn default_output_name() -> Option<String> {
     cpal::default_host().default_output_device().and_then(|d| device_name(&d))
 }
 
+/// Is this error a real failure (the stream is dead and must be rebuilt)? The audio library also
+/// reports harmless notices through its error callback: a route change it already handled itself, a
+/// tiny buffer glitch, a refused real-time priority. Those must not make us tear the stream down.
+fn is_fatal(kind: cpal::ErrorKind) -> bool {
+    !matches!(kind, cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied)
+}
+
 /// State shared with the audio thread.
 struct Shared {
     started: Instant, // wall-clock moment the stream began; audio time is kept in step with it
     analyser: Mutex<Analyser>,
-    failed: AtomicBool, // the stream reported an error (device unplugged, driver reset...)
+    failed: AtomicBool, // the stream reported a fatal error (device unplugged, driver reset...)
+    last_error: Mutex<String>, // the most recent error of any kind, to show the user what went wrong
 }
 
 impl Shared {
@@ -162,10 +170,18 @@ impl Capture {
             started: Instant::now(),
             analyser: Mutex::new(Analyser::new(rate)),
             failed: AtomicBool::new(false),
+            last_error: Mutex::new(String::new()),
         });
         let on_error = {
             let shared = shared.clone();
-            move |_e: cpal::Error| shared.failed.store(true, Ordering::Relaxed)
+            move |e: cpal::Error| {
+                if let Ok(mut last) = shared.last_error.lock() {
+                    *last = format!("{:?}: {e}", e.kind());
+                }
+                if is_fatal(e.kind()) {
+                    shared.failed.store(true, Ordering::Relaxed);
+                }
+            }
         };
         let stream = match format {
             SampleFormat::F32 => {
@@ -190,10 +206,12 @@ impl Capture {
 
         // 1. The stream broke: reconnect (with a growing delay between attempts).
         if self.shared.as_ref().is_some_and(|s| s.failed.load(Ordering::Relaxed)) {
+            let reason = self.shared.as_ref().and_then(|s| s.last_error.lock().ok().map(|e| e.clone())).unwrap_or_default();
             self.stream = None;
             self.shared = None;
-            self.status = "Audio device lost, reconnecting...".into();
-            self.next_retry = now + Duration::from_secs(1);
+            self.status = format!("Audio device lost ({reason}), reconnecting...");
+            self.next_retry = now + self.retry_delay;
+            self.retry_delay = (self.retry_delay * 2).min(Duration::from_secs(30));
         }
 
         // 2. Following the default: notice when Windows switches it.
