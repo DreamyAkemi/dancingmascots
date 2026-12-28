@@ -11,6 +11,7 @@ device**. The Electron app in the repository root keeps shipping as 1.x until th
 | 1 | **Tempo engine**: port of `src/shared/tempo.js`, same tests plus a "120 BPM must not read as 60" test | done (`src/tempo.rs`, `tests/tempo.rs`) |
 | 2 | One transparent mascot window playing a GIF (Win32 layered window, GIF frames pre-scaled to the shown size). Speed comes from a BPM you set; real audio is stage 3 | built, **needs a test on Windows** |
 | 3 | Audio capture with an output-device picker (WASAPI loopback through `cpal`), FFT and spectral flux, silence handling, reconnect after device changes | built, **needs a test on Windows** (analysis tested with synthetic audio; the device code can only be tested by running it) |
+| 5 | Multi-monitor, pause on fullscreen, launch at startup, tempo history graph | built (the decision rule and settings are tested; the windows are not) |
 | 4 | Control panel and tray icon (the panel window only exists while open, so idle memory stays tiny), several mascots, saved settings | built, **needs a test on Windows** (settings file logic is tested; the windows can only be tested by running them) |
 | 5 | Multi-monitor, pause on fullscreen, launch at startup, installer | |
 
@@ -31,6 +32,12 @@ warn about an unknown publisher the first time: *More info, then Run anyway*.
 - **Mascots stay:** above other windows, like a normal window (others can cover them), or behind all
   windows (just above the desktop). **Lock mascots** makes clicks pass straight through them (unlock from
   the panel or the tray menu).
+- **Pause and hide while another app is fullscreen**, per monitor: a game or video on one screen doesn't
+  hide the mascots on another. **Start with Windows** adds the app to your Startup apps (it then starts
+  quietly in the tray). **Bring all to the main screen** rescues mascots that ended up off-screen, and
+  mascots are moved back by themselves if a monitor is unplugged. Right-click a mascot, then
+  **Move to monitor**, to send it to another screen.
+- **Tempo history...** opens a graph of the last three minutes (tempo in use, raw detections, silence).
 - **Prefer the faster tempo** makes drum & bass and other fast music read at full tempo (174, not 87). Off
   by default, because some real songs are slow. The status line always shows the double-time value too.
 - On the mascots themselves: drag to move, scroll over the opaque part to resize (or use **Smaller /

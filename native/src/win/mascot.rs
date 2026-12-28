@@ -7,6 +7,8 @@
 //! Drag to move, scroll to resize, right-click for a small menu.
 
 use super::app::{app, CMD_HIDE, CMD_OPEN_PANEL, CMD_QUIT};
+use super::screens::monitors;
+use super::util::menu_text;
 use mascots_core::config::{MascotConfig, Stacking};
 use mascots_core::gifload::{gif_size, load_scaled, Animation, Player};
 use std::path::PathBuf;
@@ -24,6 +26,7 @@ pub const CLASS_NAME: PCWSTR = w!("DancingMascotsNativeMascot");
 const TIMER_RESIZE: usize = 2;
 const CMD_FLIP: usize = 4;
 const CMD_LOCK: usize = 8;
+const CMD_MONITOR_BASE: usize = 200; // + index of the monitor to move to
 
 pub struct Mascot {
     pub id: u64,
@@ -41,6 +44,7 @@ pub struct Mascot {
     bitmap_size: (usize, usize),
     drag_offset: Option<(i32, i32)>, // cursor position relative to the window's top-left while dragging
     pending_width: Option<usize>,
+    hidden: bool, // hidden (and not animating) because another app is fullscreen on this monitor
 }
 
 impl Mascot {
@@ -75,6 +79,7 @@ impl Mascot {
             bitmap_size: (0, 0),
             drag_offset: None,
             pending_width: None,
+            hidden: false,
         });
         let ptr: *mut Mascot = &mut *boxed;
 
@@ -204,6 +209,29 @@ impl Mascot {
         }
     }
 
+    pub fn is_hidden(&self) -> bool {
+        self.hidden
+    }
+
+    /// Hide the window (and stop animating it) or bring it back.
+    pub fn set_hidden(&mut self, hidden: bool) {
+        if self.hidden == hidden {
+            return;
+        }
+        self.hidden = hidden;
+        unsafe {
+            let _ = ShowWindow(self.hwnd, if hidden { SW_HIDE } else { SW_SHOWNOACTIVATE });
+        }
+        if !hidden {
+            self.present();
+        }
+    }
+
+    /// The middle of the window, used to tell which monitor it is on.
+    pub fn center(&self) -> (i32, i32) {
+        (self.x + self.anim.width as i32 / 2, self.y + self.anim.height as i32 / 2)
+    }
+
     /// Locked = clicks pass straight through the mascot to whatever is underneath.
     pub fn set_click_through(&self, on: bool) {
         unsafe {
@@ -286,6 +314,23 @@ unsafe fn show_menu(hwnd: HWND) {
     let flip_flags = if flip { MF_STRING | MF_CHECKED } else { MF_STRING };
     let _ = AppendMenuW(menu, flip_flags, CMD_FLIP, w!("Flip horizontally"));
     let _ = AppendMenuW(menu, MF_STRING, CMD_LOCK, w!("Lock all mascots (click-through)"));
+    let screens = monitors();
+    let labels: Vec<Vec<u16>> = screens
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let (w, h) = (m.rect.right - m.rect.left, m.rect.bottom - m.rect.top);
+            menu_text(&format!("Monitor {}{}: {}x{}", i + 1, if m.primary { " (main)" } else { "" }, w, h))
+        })
+        .collect();
+    if screens.len() > 1 {
+        if let Ok(sub) = CreatePopupMenu() {
+            for (i, l) in labels.iter().enumerate() {
+                let _ = AppendMenuW(sub, MF_STRING, CMD_MONITOR_BASE + i, PCWSTR(l.as_ptr()));
+            }
+            let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, w!("Move to monitor"));
+        }
+    }
     let _ = AppendMenuW(menu, MF_STRING, CMD_HIDE, w!("Hide this mascot"));
     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
     let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN_PANEL, w!("Open control panel"));
@@ -301,6 +346,7 @@ unsafe fn show_menu(hwnd: HWND) {
         CMD_HIDE => app().set_enabled(id, false),
         CMD_OPEN_PANEL => app().open_panel(),
         CMD_QUIT => app().quit(),
+        c if c >= CMD_MONITOR_BASE => app().move_to_monitor(id, c - CMD_MONITOR_BASE),
         _ => {}
     }
 }

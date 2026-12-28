@@ -44,9 +44,13 @@ const IDC_GSPEED_LABEL: i32 = 110;
 const IDC_STACK: i32 = 111;
 const IDC_FAST: i32 = 112;
 const IDC_LOCK: i32 = 113;
+const IDC_FULLSCREEN: i32 = 114;
+const IDC_STARTUP: i32 = 115;
 const IDC_LIST: i32 = 120;
 const IDC_ADD: i32 = 121;
 const IDC_REMOVE: i32 = 122;
+const IDC_RESET: i32 = 123;
+const IDC_HISTORY: i32 = 124;
 const IDC_SHOW: i32 = 130;
 const IDC_FLIP: i32 = 131;
 const IDC_MSPEED: i32 = 132;
@@ -211,7 +215,7 @@ pub unsafe fn open(hinstance: HINSTANCE) -> Option<Panel> {
     // Size the window so its CLIENT area is 470 x 556 design pixels.
     let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     let ex = WS_EX_CONTROLPARENT;
-    let mut rc = RECT { left: 0, top: 0, right: (470.0 * scale) as i32, bottom: (618.0 * scale) as i32 };
+    let mut rc = RECT { left: 0, top: 0, right: (470.0 * scale) as i32, bottom: (600.0 * scale) as i32 };
     let _ = AdjustWindowRectExForDpi(&mut rc, style, false, ex, dpi);
 
     let hwnd = CreateWindowExW(
@@ -233,52 +237,56 @@ pub unsafe fn open(hinstance: HINSTANCE) -> Option<Panel> {
 
     let b = Builder { parent: hwnd, hinstance, font, scale };
     const L: i32 = 14; // left margin
-    b.label("", IDC_STATUS, L, 12, 442, 36);
+    b.label("", IDC_STATUS, L, 10, 330, 36);
+    b.button("Tempo history...", IDC_HISTORY, 350, 10, 106);
 
-    b.label("Listen to:", 0, L, 56, 70, 20);
-    b.add(w!("COMBOBOX"), "", WS_TABSTOP.0 | WS_VSCROLL.0 | CBS_DROPDOWNLIST as u32, 0, IDC_DEVICE, 90, 52, 366, 240);
+    b.label("Listen to:", 0, L, 54, 70, 20);
+    b.add(w!("COMBOBOX"), "", WS_TABSTOP.0 | WS_VSCROLL.0 | CBS_DROPDOWNLIST as u32, 0, IDC_DEVICE, 90, 50, 366, 240);
 
-    b.radio("Follow the music's tempo", IDC_AUTO, L, 90, 200, true);
-    b.radio("Manual:", IDC_MANUAL, 226, 90, 74, false);
-    b.number_edit(IDC_BPM, 304, 88, 52);
-    b.label("BPM", 0, 362, 92, 40, 20);
+    b.radio("Follow the music's tempo", IDC_AUTO, L, 82, 200, true);
+    b.radio("Manual:", IDC_MANUAL, 226, 82, 74, false);
+    b.number_edit(IDC_BPM, 304, 80, 52);
+    b.label("BPM", 0, 362, 84, 40, 20);
 
-    b.label("If the tempo looks wrong:", 0, L, 124, 160, 20);
-    b.radio("\u{00bd}\u{00d7}", IDC_CORR_HALF, 180, 122, 50, true);
-    b.radio("1\u{00d7}", IDC_CORR_ONE, 236, 122, 50, false);
-    b.radio("2\u{00d7}", IDC_CORR_DOUBLE, 292, 122, 50, false);
-    b.checkbox("Prefer the faster tempo for fast music (drum & bass, hardstyle...)", IDC_FAST, L, 152, 442);
+    b.label("If the tempo looks wrong:", 0, L, 110, 160, 20);
+    b.radio("\u{00bd}\u{00d7}", IDC_CORR_HALF, 180, 108, 50, true);
+    b.radio("1\u{00d7}", IDC_CORR_ONE, 236, 108, 50, false);
+    b.radio("2\u{00d7}", IDC_CORR_DOUBLE, 292, 108, 50, false);
+    b.checkbox("Prefer the faster tempo for fast music (drum & bass, hardstyle...)", IDC_FAST, L, 134, 442);
 
-    b.label("All mascots' speed:", 0, L, 190, 130, 20);
-    b.slider(IDC_GSPEED, 150, 184, 250, 10, 400, true);
-    b.label("", IDC_GSPEED_LABEL, 408, 190, 50, 20);
+    b.label("All mascots' speed:", 0, L, 168, 130, 20);
+    b.slider(IDC_GSPEED, 150, 162, 250, 10, 400, true);
+    b.label("", IDC_GSPEED_LABEL, 408, 168, 50, 20);
 
-    b.label("Mascots stay:", 0, L, 224, 90, 20);
-    b.add(w!("COMBOBOX"), "", WS_TABSTOP.0 | WS_VSCROLL.0 | CBS_DROPDOWNLIST as u32, 0, IDC_STACK, 110, 220, 346, 140);
+    b.label("Mascots stay:", 0, L, 200, 90, 20);
+    b.add(w!("COMBOBOX"), "", WS_TABSTOP.0 | WS_VSCROLL.0 | CBS_DROPDOWNLIST as u32, 0, IDC_STACK, 110, 196, 346, 140);
     let stack = child(hwnd, IDC_STACK);
     for label in ["Above other windows", "Like a normal window (others can cover them)", "Behind all windows (just above the desktop)"] {
         let l = wide(label);
         send(stack, CB_ADDSTRING, 0, l.as_ptr() as isize);
     }
-    b.checkbox("Lock mascots (clicks pass through them)", IDC_LOCK, L, 246, 340);
+    b.checkbox("Lock mascots (clicks pass through them)", IDC_LOCK, L, 226, 340);
+    b.checkbox("Pause and hide mascots while another app is fullscreen on their monitor", IDC_FULLSCREEN, L, 250, 442);
+    b.checkbox("Start with Windows (hidden in the tray)", IDC_STARTUP, L, 274, 340);
 
-    b.label("Mascots (drop .gif files here to add them):", 0, L, 280, 380, 20);
-    b.add(w!("LISTBOX"), "", WS_TABSTOP.0 | WS_VSCROLL.0 | LBS_NOTIFY as u32 | LBS_NOINTEGRALHEIGHT as u32, WS_EX_CLIENTEDGE.0, IDC_LIST, L, 302, 442, 118);
-    b.button("Add GIFs...", IDC_ADD, L, 428, 110);
-    b.button("Remove", IDC_REMOVE, 130, 428, 90);
+    b.label("Mascots (drop .gif files here to add them):", 0, L, 306, 380, 20);
+    b.add(w!("LISTBOX"), "", WS_TABSTOP.0 | WS_VSCROLL.0 | LBS_NOTIFY as u32 | LBS_NOINTEGRALHEIGHT as u32, WS_EX_CLIENTEDGE.0, IDC_LIST, L, 328, 442, 92);
+    b.button("Add GIFs...", IDC_ADD, L, 426, 100);
+    b.button("Remove", IDC_REMOVE, 122, 426, 80);
+    b.button("Bring all to the main screen", IDC_RESET, 210, 426, 246);
 
-    b.label("Selected mascot", 0, L, 468, 200, 20);
-    b.checkbox("Show on desktop", IDC_SHOW, L, 492, 140);
-    b.checkbox("Flip", IDC_FLIP, 160, 492, 60);
-    b.button("Smaller", IDC_SMALLER, 250, 490, 94);
-    b.button("Bigger", IDC_BIGGER, 350, 490, 94);
-    b.label("Speed:", 0, L, 530, 50, 20);
-    b.slider(IDC_MSPEED, 66, 524, 300, 10, 400, true);
-    b.label("", IDC_MSPEED_LABEL, 372, 530, 60, 20);
-    b.label("Loop looks right at:", 0, L, 566, 130, 20);
-    b.number_edit(IDC_BASEBPM, 148, 563, 52);
-    b.label("BPM", 0, 206, 566, 40, 20);
-    b.label("Closing this window keeps the mascots dancing. Click the tray icon (near the clock) to bring it back.", 0, L, 592, 442, 20);
+    b.label("Selected mascot", 0, L, 462, 200, 20);
+    b.checkbox("Show on desktop", IDC_SHOW, L, 484, 140);
+    b.checkbox("Flip", IDC_FLIP, 160, 484, 60);
+    b.button("Smaller", IDC_SMALLER, 250, 482, 94);
+    b.button("Bigger", IDC_BIGGER, 350, 482, 94);
+    b.label("Speed:", 0, L, 518, 50, 20);
+    b.slider(IDC_MSPEED, 66, 512, 300, 10, 400, true);
+    b.label("", IDC_MSPEED_LABEL, 372, 518, 60, 20);
+    b.label("Loop looks right at:", 0, L, 552, 130, 20);
+    b.number_edit(IDC_BASEBPM, 148, 549, 52);
+    b.label("BPM", 0, 206, 552, 40, 20);
+    b.label("Closing this window keeps the mascots dancing. The tray icon (near the clock) brings it back.", 0, L, 578, 442, 20);
 
     Some(Panel { hwnd, font, ids: Vec::new(), devices: Vec::new(), populating: false, last_status: String::new() })
 }
@@ -328,6 +336,8 @@ pub fn refresh_settings() {
         send(child(h, IDC_STACK), CB_SETCURSEL, s.stacking.index(), 0);
         set_check(child(h, IDC_FAST), s.prefer_fast);
         set_check(child(h, IDC_LOCK), s.locked);
+        set_check(child(h, IDC_FULLSCREEN), s.pause_on_fullscreen);
+        set_check(child(h, IDC_STARTUP), s.launch_at_startup);
         p.populating = false;
     }
 }
@@ -508,6 +518,16 @@ unsafe fn on_command(hwnd: HWND, id: i32, code: u16) {
             let on = is_checked(child(hwnd, IDC_LOCK));
             app().set_locked(on);
         }
+        (IDC_FULLSCREEN, BN_CLICKED) => {
+            let on = is_checked(child(hwnd, IDC_FULLSCREEN));
+            app().set_pause_on_fullscreen(on);
+        }
+        (IDC_STARTUP, BN_CLICKED) => {
+            let on = is_checked(child(hwnd, IDC_STARTUP));
+            app().set_launch_at_startup(on);
+        }
+        (IDC_RESET, BN_CLICKED) => app().reset_positions(),
+        (IDC_HISTORY, BN_CLICKED) => app().open_graph(),
         (IDC_SMALLER | IDC_BIGGER, BN_CLICKED) => {
             if let Some(mid) = selected_id() {
                 app().resize_mascot(mid, if id == IDC_BIGGER { 1.15 } else { 1.0 / 1.15 });

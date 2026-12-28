@@ -7,12 +7,17 @@
 //! `DestroyWindow`). Fetch it again afterwards.
 
 use super::mascot::{self, Mascot};
+use super::graph;
 use super::panel::{self, Panel};
+use super::screens::{foreground_fullscreen, monitors, Monitor};
+use super::startup;
 use super::tray::{self, WM_TRAY};
 use super::util::{menu_text, message_box};
 use crate::audio::{Capture, Reading};
 use mascots_core::config::{Config, MascotConfig, Settings, Stacking};
+use mascots_core::fullscreen::{monitor_of_point, Rect};
 use mascots_core::tempo::folded_rate;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::time::Instant;
@@ -36,6 +41,7 @@ pub const WM_SHOW_PANEL: u32 = WM_APP + 2;
 const TIMER_FRAME: usize = 1; // drives every mascot's animation
 const TIMER_AUDIO: usize = 2; // reads the tempo twice a second
 const TIMER_SAVE: usize = 3; // writes the config shortly after something changed
+const TIMER_FULLSCREEN: usize = 4; // looks for a fullscreen app every 2 seconds
 
 const MSG_CLASS: PCWSTR = w!("DancingMascotsNativeApp");
 
@@ -77,6 +83,21 @@ impl TempoView {
     }
 }
 
+/// One point on the tempo history graph (taken twice a second).
+#[derive(Clone, Copy)]
+pub struct Sample {
+    pub at: Instant,
+    pub playing: bool,
+    /// The tempo the mascots are using (after the half/double correction).
+    pub applied: Option<f64>,
+    /// The detector's latest raw guess.
+    pub raw: Option<f64>,
+    /// The beat was unclear, so the last confident tempo is being held.
+    pub held: bool,
+}
+
+const HISTORY_SECONDS: u64 = 180;
+
 pub struct App {
     pub cfg: Config,
     config_path: PathBuf,
@@ -92,6 +113,9 @@ pub struct App {
     last_tick: Instant,
     taskbar_created: u32,
     ticks: u32,
+    pub history: VecDeque<Sample>,
+    pub graph: Option<HWND>,
+    fullscreen_on: Option<usize>, // index of the monitor another app is fullscreen on
 }
 
 static APP_PTR: AtomicPtr<App> = AtomicPtr::new(std::ptr::null_mut());
@@ -107,7 +131,7 @@ fn config_path() -> PathBuf {
 }
 
 /// Start the app. `gifs` are files to add to the library (for example dragged onto the .exe).
-pub fn run(gifs: Vec<String>) -> Result<(), String> {
+pub fn run(gifs: Vec<String>, hidden: bool) -> Result<(), String> {
     unsafe {
         // One copy at a time: if the app is already running, ask it to show its panel and stop.
         let _mutex = CreateMutexW(None, true, w!("Local\\DancingMascotsNativeSingleInstance")).map_err(|e| e.to_string())?;
@@ -121,6 +145,7 @@ pub fn run(gifs: Vec<String>) -> Result<(), String> {
         let hinstance: HINSTANCE = GetModuleHandleW(None).map_err(|e| e.to_string())?.into();
         mascot::register_class(hinstance)?;
         panel::register_class(hinstance)?;
+        graph::register_class(hinstance)?;
         panel::init_common_controls();
 
         let wc = WNDCLASSEXW {
@@ -164,6 +189,9 @@ pub fn run(gifs: Vec<String>) -> Result<(), String> {
             last_tick: Instant::now(),
             taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
             ticks: 0,
+            history: VecDeque::new(),
+            graph: None,
+            fullscreen_on: None,
         });
         APP_PTR.store(Box::into_raw(boxed), Ordering::Relaxed);
 
@@ -177,10 +205,20 @@ pub fn run(gifs: Vec<String>) -> Result<(), String> {
         SetTimer(hwnd, TIMER_FRAME, 15, None);
         SetTimer(hwnd, TIMER_AUDIO, 500, None);
         SetTimer(hwnd, TIMER_SAVE, 2000, None);
+        SetTimer(hwnd, TIMER_FULLSCREEN, 2000, None);
 
+        // Windows' own Startup apps list is the truth: the user may have switched us off (or on) there.
+        // If we are on it, refresh the entry so it points at this copy of the app (it may have moved).
+        a.cfg.settings.launch_at_startup = startup::is_enabled();
+        if a.cfg.settings.launch_at_startup {
+            let _ = startup::set_enabled(true);
+        }
         a.show_enabled_mascots();
-        if first_run || !gifs.is_empty() {
-            a.open_panel(); // nothing to look at yet: show the controls
+        a.check_fullscreen();
+        // Show the controls unless we were started quietly with Windows (--hidden); the first run,
+        // with nothing to see yet, always shows them.
+        if first_run || !hidden {
+            a.open_panel();
         }
 
         let mut msg = MSG::default();
@@ -426,6 +464,9 @@ impl App {
         }
         let tv = TempoView::new(&self.cfg.settings, self.reading.as_ref());
         for m in &mut self.mascots {
+            if m.is_hidden() {
+                continue; // another app is fullscreen on this monitor: no drawing at all
+            }
             let Some(c) = self.cfg.mascots.iter().find(|c| c.id == m.id) else { continue };
             if m.player.advance(dt, tv.rate(c)) {
                 m.present();
@@ -435,21 +476,142 @@ impl App {
 
     fn poll_audio(&mut self) {
         self.reading = Some(self.capture.poll());
+        self.record_history();
         panel::refresh_status();
+        graph::refresh();
+    }
+
+    /// Add a point to the tempo history (kept for the last three minutes).
+    fn record_history(&mut self) {
+        let Some(r) = &self.reading else { return };
+        let s = &self.cfg.settings;
+        let applied = if s.auto_tempo { r.state.bpm } else { Some(s.manual_bpm) }.map(|b| b * s.correction);
+        self.history.push_back(Sample {
+            at: Instant::now(),
+            playing: r.state.playing,
+            applied,
+            raw: r.state.raw.map(|b| b * s.correction),
+            held: s.auto_tempo && r.state.playing && r.state.bpm.is_some() && !r.state.trusted,
+        });
+        while self.history.front().is_some_and(|f| f.at.elapsed().as_secs() > HISTORY_SECONDS) {
+            self.history.pop_front();
+        }
+    }
+
+    // ----- screens -----
+
+    /// Look for a fullscreen app and pause/hide the mascots on its monitor (every 2 s, and after changes).
+    pub fn check_fullscreen(&mut self) {
+        let screens = monitors();
+        let fs = if self.cfg.settings.pause_on_fullscreen { foreground_fullscreen(&screens) } else { None };
+        if fs != self.fullscreen_on {
+            self.fullscreen_on = fs;
+        }
+        self.apply_fullscreen(&screens);
+    }
+
+    /// Hide the mascots that sit on the fullscreen monitor and show all the others.
+    fn apply_fullscreen(&mut self, screens: &[Monitor]) {
+        let rects: Vec<Rect> = screens.iter().map(|m| m.rect).collect();
+        let fs = self.fullscreen_on;
+        for m in &mut self.mascots {
+            let (cx, cy) = m.center();
+            let on_fullscreen_monitor = fs.is_some_and(|f| f == monitor_of_point(&rects, cx, cy));
+            m.set_hidden(on_fullscreen_monitor);
+        }
+    }
+
+    /// Bring any mascot that is no longer on a connected monitor back onto the main one.
+    pub fn keep_all_on_screen(&mut self) {
+        let screens = monitors();
+        let Some(main) = screens.first() else { return };
+        let mut moved = Vec::new();
+        for m in &mut self.mascots {
+            let (x, y) = m.position();
+            let (w, h) = (m.current_width() as i32, m.anim.height as i32);
+            if !visible_on_any(&screens, x, y, w, h) {
+                m.move_to(main.work.left + 80, main.work.top + 80);
+                moved.push((m.id, main.work.left + 80, main.work.top + 80));
+            }
+        }
+        for (id, x, y) in moved {
+            self.remember_position(id, x, y);
+        }
+    }
+
+    /// Put one mascot on a chosen monitor.
+    pub fn move_to_monitor(&mut self, id: u64, index: usize) {
+        let screens = monitors();
+        let Some(target) = screens.get(index) else { return };
+        let (x, y) = (target.work.left + 80, target.work.top + 80);
+        if let Some(m) = self.mascots.iter_mut().find(|m| m.id == id) {
+            m.move_to(x, y);
+        }
+        self.remember_position(id, x, y);
+        self.check_fullscreen();
+    }
+
+    /// Line every mascot up on the main monitor again (they may have ended up somewhere odd).
+    pub fn reset_positions(&mut self) {
+        let screens = monitors();
+        let Some(main) = screens.first() else { return };
+        for (n, c) in self.cfg.mascots.iter_mut().enumerate() {
+            c.x = main.work.left + 120 + (n as i32 % 6) * 90;
+            c.y = main.work.top + 160 + (n as i32 % 4) * 60;
+        }
+        let spots: Vec<(u64, i32, i32)> = self.cfg.mascots.iter().map(|c| (c.id, c.x, c.y)).collect();
+        for m in &mut self.mascots {
+            if let Some(&(_, x, y)) = spots.iter().find(|(id, _, _)| *id == m.id) {
+                m.move_to(x, y);
+            }
+        }
+        self.dirty = true;
+        self.check_fullscreen();
+    }
+
+    pub fn set_pause_on_fullscreen(&mut self, on: bool) {
+        self.cfg.settings.pause_on_fullscreen = on;
+        self.dirty = true;
+        self.check_fullscreen();
+    }
+
+    /// Start (or stop starting) with Windows.
+    pub fn set_launch_at_startup(&mut self, on: bool) {
+        match startup::set_enabled(on) {
+            Ok(()) => {
+                self.cfg.settings.launch_at_startup = on;
+                self.dirty = true;
+            }
+            Err(e) => {
+                message_box(&e, "Dancing Mascots (native)");
+                panel::refresh_settings(); // put the checkbox back to the real state
+            }
+        }
+    }
+
+    pub fn open_graph(&mut self) {
+        unsafe { graph::open(self.hinstance) };
     }
 }
 
+/// Is any 40x40 px part of the rectangle on a connected monitor?
+fn visible_on_any(screens: &[Monitor], x: i32, y: i32, w: i32, h: i32) -> bool {
+    screens.iter().any(|m| {
+        let vis_w = (x + w).min(m.rect.right) - x.max(m.rect.left);
+        let vis_h = (y + h).min(m.rect.bottom) - y.max(m.rect.top);
+        vis_w >= 40 && vis_h >= 40
+    })
+}
+
 /// If a saved position is no longer on any screen (a monitor was unplugged, say), move the mascot back
-/// to a visible spot.
+/// to a visible spot on the main monitor.
 unsafe fn keep_on_screen(m: &mut MascotConfig) {
-    let (vx, vy) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
-    let (vw, vh) = (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
+    let screens = monitors();
+    let Some(main) = screens.first() else { return };
     let w = if m.width > 0 { m.width as i32 } else { 200 };
-    let visible_w = (m.x + w).min(vx + vw) - m.x.max(vx);
-    let visible_h = (m.y + w).min(vy + vh) - m.y.max(vy);
-    if visible_w < 40 || visible_h < 40 {
-        m.x = vx + 120;
-        m.y = vy + 160;
+    if !visible_on_any(&screens, m.x, m.y, w, w) {
+        m.x = main.work.left + 120;
+        m.y = main.work.top + 160;
     }
 }
 
@@ -503,6 +665,7 @@ unsafe extern "system" fn msg_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
             match wparam.0 {
                 TIMER_FRAME => app().tick(),
                 TIMER_AUDIO => app().poll_audio(),
+                TIMER_FULLSCREEN => app().check_fullscreen(),
                 TIMER_SAVE => {
                     if app().dirty {
                         app().save_now();
@@ -522,6 +685,12 @@ unsafe extern "system" fn msg_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         }
         WM_SHOW_PANEL => {
             app().open_panel();
+            LRESULT(0)
+        }
+        WM_DISPLAYCHANGE => {
+            // A monitor was plugged in or out, or the resolution changed.
+            app().keep_all_on_screen();
+            app().check_fullscreen();
             LRESULT(0)
         }
         WM_ENDSESSION => {

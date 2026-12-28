@@ -3,6 +3,7 @@
 
 pub mod analyser;
 pub mod config;
+pub mod fullscreen;
 pub mod gifload;
 pub mod scale;
 pub mod tempo;

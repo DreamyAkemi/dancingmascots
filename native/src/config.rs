@@ -50,11 +50,15 @@ pub struct Settings {
     pub prefer_fast: bool,
     /// Click-through: mouse clicks pass straight through the mascots.
     pub locked: bool,
+    /// Pause and hide the mascots on a monitor while another app is fullscreen there.
+    pub pause_on_fullscreen: bool,
+    /// Start with Windows (hidden in the tray).
+    pub launch_at_startup: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { audio_device: None, auto_tempo: true, manual_bpm: 120.0, correction: 1.0, global_speed: 1.0, stacking: Stacking::Above, prefer_fast: false, locked: false }
+        Self { audio_device: None, auto_tempo: true, manual_bpm: 120.0, correction: 1.0, global_speed: 1.0, stacking: Stacking::Above, prefer_fast: false, locked: false, pause_on_fullscreen: true, launch_at_startup: false }
     }
 }
 
