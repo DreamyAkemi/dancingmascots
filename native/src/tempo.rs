@@ -1,4 +1,4 @@
-//! Real-time tempo + beat tracking. A direct port of `src/shared/tempo.js` from the Electron
+//! Real-time tempo + beat tracking. A direct port of the tempo engine of the earlier JavaScript (Electron)
 //! version, so both behave the same and share the same test vectors.
 //!
 //! How it works

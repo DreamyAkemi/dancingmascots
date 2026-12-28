@@ -2,7 +2,7 @@
 
 Notes for people who want to build the app or work on the code.
 
-## The native app (version 2.x, in `native/`)
+## The app (in `native/`)
 
 Written in Rust. Needs [Rust](https://rustup.rs) (stable) on Windows 10/11 to run; the core logic and tests
 also build on Linux and macOS.
@@ -36,15 +36,8 @@ Everything that doesn't touch Windows lives in the library crate (`mascots_core`
 GitHub Actions (`.github/workflows/native.yml`) builds and tests on Windows for every push. Pushing a tag
 like `v2.0.0` also publishes a GitHub release with the `.exe` and `native/RELEASE_NOTES.md`.
 
-## The older Electron app (version 1.x, in `src/`)
+## The older Electron version
 
-No longer developed. Needs [Node.js](https://nodejs.org) 20+.
-
-```
-npm install
-npm start          # run it
-npm test           # tempo and fullscreen-rule tests
-npm run dist       # installer and portable .exe in dist/
-```
-
-Its workflow (`.github/workflows/build.yml`) only runs for `v1.*` tags or by hand.
+The first version (1.x) was built with Electron. Its code was removed from the main branch once the native
+app replaced it; it is still in the git history (`git checkout v1.0.1`), and the 1.0.1 release stays
+downloadable.

@@ -1,4 +1,4 @@
-//! Port of `test/tempo.test.js` from the Electron version: the same synthetic drum tracks and the
+//! Port of the earlier JavaScript version's tempo tests: the same synthetic drum tracks and the
 //! same expectations, so both engines are held to the same standard.
 
 use mascots_core::tempo::{folded_rate, TempoTracker};

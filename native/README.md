@@ -2,13 +2,13 @@
 
 A rewrite of Dancing Mascots in Rust with **no browser engine**: one small `.exe`, a few MB of memory per
 mascot, real per-pixel transparent windows (no white boxes), and the ability to listen to **any chosen output
-device**. The Electron app in the repository root keeps shipping as 1.x until this reaches parity.
+device**. It replaced the earlier Electron version (1.x), which lives on in the git history (tag `v1.0.1`).
 
 ## Stages
 
 | # | Stage | Status |
 | --- | --- | --- |
-| 1 | **Tempo engine**: port of `src/shared/tempo.js`, same tests plus a "120 BPM must not read as 60" test | done (`src/tempo.rs`, `tests/tempo.rs`) |
+| 1 | **Tempo engine**: port of the earlier JavaScript tempo engine, same tests plus a "120 BPM must not read as 60" test | done (`src/tempo.rs`, `tests/tempo.rs`) |
 | 2 | One transparent mascot window playing a GIF (Win32 layered window, GIF frames pre-scaled to the shown size). Speed comes from a BPM you set; real audio is stage 3 | done |
 | 3 | Audio capture with an output-device picker (WASAPI loopback through `cpal`), FFT and spectral flux, silence handling, reconnect after device changes | done |
 | 5 | Multi-monitor, pause on fullscreen, launch at startup, tempo history graph | done |
@@ -18,7 +18,7 @@ device**. The Electron app in the repository root keeps shipping as 1.x until th
 ## Trying it
 
 Download `DancingMascots-native-windows` from the **Actions** tab (open the latest green **Native build**
-run, not "Build Windows app", which is the Electron one) and run `dancing-mascots-native.exe`. Windows may
+run) and run `dancing-mascots-native.exe`. Windows may
 warn about an unknown publisher the first time: *More info, then Run anyway*.
 
 - The **control panel** opens on first run. Add GIFs with **Add GIFs...** or by dropping them on the panel

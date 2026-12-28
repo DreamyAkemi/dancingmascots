@@ -134,7 +134,8 @@ Untick **Start with Windows**, quit from the tray menu, then delete the `.exe` a
 ## The older version
 
 The first version (1.x) was built with Electron (a browser engine inside the app) and is still available
-under [Releases](https://github.com/DreamyAkemi/dancingmascots/releases) as v1.0.1. It is no longer developed.
+under [Releases](https://github.com/DreamyAkemi/dancingmascots/releases) as v1.0.1. It is no longer developed,
+and its source code lives on in the git history (tag `v1.0.1`).
 
 ## Credits and license
 

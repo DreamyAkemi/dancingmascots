@@ -27,6 +27,6 @@ click **More info**, then **Run anyway**.
 ### Not in 2.0 yet
 
 The beat bounce from 1.x, and an installer. The older Electron version (1.0.1) stays available under
-Releases.
+Releases; its source is in the git history (tag `v1.0.1`).
 
 See the [README](https://github.com/DreamyAkemi/dancingmascots#readme) for a full guide.
