@@ -1,4 +1,4 @@
-use mascots_core::config::{Config, MascotConfig};
+use mascots_core::config::{Config, MascotConfig, Stacking};
 
 fn temp(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("mascots-cfg-{}-{}", std::process::id(), name))
@@ -77,4 +77,20 @@ fn adding_the_same_gif_twice_reuses_the_entry() {
 fn names_come_from_the_file_name() {
     let m = MascotConfig { path: "C:\\stuff\\Dancing Fox.gif".into(), ..Default::default() };
     assert_eq!(m.name(), "Dancing Fox");
+}
+
+#[test]
+fn stacking_is_saved_and_unknown_values_fall_back() {
+    let mut cfg = Config::default();
+    cfg.settings.stacking = Stacking::Behind;
+    let path = temp("stacking.json");
+    cfg.save_to(&path).unwrap();
+    assert_eq!(Config::load_from(&path).settings.stacking, Stacking::Behind);
+    // a value this version doesn't know makes the whole file unreadable -> defaults (safe)
+    std::fs::write(&path, r#"{"settings":{"stacking":"sideways"}}"#).unwrap();
+    assert_eq!(Config::load_from(&path).settings.stacking, Stacking::Above);
+    for s in Stacking::ALL {
+        assert_eq!(Stacking::from_index(s.index()), s);
+    }
+    std::fs::remove_file(path).ok();
 }

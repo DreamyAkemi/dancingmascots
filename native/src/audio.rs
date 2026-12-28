@@ -87,6 +87,7 @@ pub struct Reading {
 }
 
 pub struct Capture {
+    prefer_fast: bool,
     selected: Option<String>, // None = follow the Windows default output device
     shared: Option<Arc<Shared>>,
     stream: Option<cpal::Stream>,
@@ -104,6 +105,7 @@ impl Capture {
     pub fn new(selected: Option<String>) -> Self {
         let now = Instant::now();
         let mut c = Self {
+            prefer_fast: false,
             selected,
             shared: None,
             stream: None,
@@ -118,6 +120,16 @@ impl Capture {
         };
         c.connect();
         c
+    }
+
+    /// Read fast music at its full tempo (see `TempoConfig::promote_double`).
+    pub fn set_prefer_fast(&mut self, on: bool) {
+        self.prefer_fast = on;
+        if let Some(shared) = &self.shared {
+            if let Ok(mut an) = shared.analyser.lock() {
+                an.set_prefer_fast(on);
+            }
+        }
     }
 
     /// Choose a device by name, or `None` to follow the Windows default output.
@@ -166,9 +178,11 @@ impl Capture {
         let format = supported.sample_format();
         let config = supported.config();
 
+        let mut analyser = Analyser::new(rate);
+        analyser.set_prefer_fast(self.prefer_fast);
         let shared = Arc::new(Shared {
             started: Instant::now(),
-            analyser: Mutex::new(Analyser::new(rate)),
+            analyser: Mutex::new(analyser),
             failed: AtomicBool::new(false),
             last_error: Mutex::new(String::new()),
         });

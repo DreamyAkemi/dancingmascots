@@ -68,9 +68,28 @@ pub fn scale_to_premultiplied_bgra(src: &[u8], sw: usize, sh: usize, dw: usize, 
     out
 }
 
-/// For each of the `dst` output positions, the source pixels it covers and by how much.
+/// For each of the `dst` output positions, the source pixels it draws from and their weights.
+///
+/// Shrinking uses an area average (every source pixel under the output pixel counts, by how much of
+/// it is covered). Enlarging uses linear interpolation between the two nearest source pixels, so a
+/// mascot made bigger than its GIF looks smooth rather than blocky.
 fn spans(src: usize, dst: usize) -> Vec<Vec<(usize, f32)>> {
     let ratio = src as f64 / dst as f64;
+    if ratio < 1.0 {
+        return (0..dst)
+            .map(|d| {
+                let centre = ((d as f64 + 0.5) * ratio - 0.5).clamp(0.0, (src - 1) as f64);
+                let i0 = centre.floor() as usize;
+                let frac = (centre - i0 as f64) as f32;
+                let i1 = (i0 + 1).min(src - 1);
+                if i0 == i1 || frac <= 0.0 {
+                    vec![(i0, 1.0)]
+                } else {
+                    vec![(i0, 1.0 - frac), (i1, frac)]
+                }
+            })
+            .collect();
+    }
     (0..dst)
         .map(|d| {
             let start = d as f64 * ratio;

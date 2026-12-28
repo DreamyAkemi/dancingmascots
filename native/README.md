@@ -28,7 +28,13 @@ warn about an unknown publisher the first time: *More info, then Run anyway*.
   half/double-time correction if detection is off.
 - Closing the panel keeps the mascots dancing; the **tray icon** (near the clock) brings it back, and its
   right-click menu switches mascots on and off or quits.
-- On the mascots themselves: drag to move, scroll to resize, right-click for a small menu.
+- **Mascots stay:** above other windows, like a normal window (others can cover them), or behind all
+  windows (just above the desktop). **Lock mascots** makes clicks pass straight through them (unlock from
+  the panel or the tray menu).
+- **Prefer the faster tempo** makes drum & bass and other fast music read at full tempo (174, not 87). Off
+  by default, because some real songs are slow. The status line always shows the double-time value too.
+- On the mascots themselves: drag to move, scroll over the opaque part to resize (or use **Smaller /
+  Bigger** in the panel), right-click for a small menu.
 - Everything is remembered in `%APPDATA%\DancingMascotsNative\config.json`.
 - `dancing-mascots-native.exe --list-devices` shows the output devices.
 

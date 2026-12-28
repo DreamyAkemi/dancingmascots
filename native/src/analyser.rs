@@ -111,6 +111,11 @@ impl Analyser {
         }
     }
 
+    /// See [`TempoTracker::set_prefer_fast`].
+    pub fn set_prefer_fast(&mut self, on: bool) {
+        self.tracker.set_prefer_fast(on);
+    }
+
     /// Latest smoothed tempo reading. Call a couple of times a second.
     pub fn update(&mut self) -> TempoState {
         self.tracker.update()

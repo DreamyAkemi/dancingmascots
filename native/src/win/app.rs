@@ -11,7 +11,7 @@ use super::panel::{self, Panel};
 use super::tray::{self, WM_TRAY};
 use super::util::{menu_text, message_box};
 use crate::audio::{Capture, Reading};
-use mascots_core::config::{Config, MascotConfig, Settings};
+use mascots_core::config::{Config, MascotConfig, Settings, Stacking};
 use mascots_core::tempo::folded_rate;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicPtr, Ordering};
@@ -27,6 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub const CMD_HIDE: usize = 20;
 pub const CMD_OPEN_PANEL: usize = 21;
 pub const CMD_QUIT: usize = 22;
+const CMD_TRAY_LOCK: usize = 30;
 const CMD_TRAY_MASCOT_BASE: usize = 1000; // + index into the mascot list
 
 /// Sent by a second copy of the app to ask the running one to show its panel.
@@ -90,6 +91,7 @@ pub struct App {
     dirty: bool,
     last_tick: Instant,
     taskbar_created: u32,
+    ticks: u32,
 }
 
 static APP_PTR: AtomicPtr<App> = AtomicPtr::new(std::ptr::null_mut());
@@ -161,6 +163,7 @@ pub fn run(gifs: Vec<String>) -> Result<(), String> {
             dirty: !gifs.is_empty(),
             last_tick: Instant::now(),
             taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
+            ticks: 0,
         });
         APP_PTR.store(Box::into_raw(boxed), Ordering::Relaxed);
 
@@ -169,6 +172,7 @@ pub fn run(gifs: Vec<String>) -> Result<(), String> {
             .map_err(|e| format!("Could not create the main window: {e}"))?;
         let a = app();
         a.msg_hwnd = hwnd;
+        a.capture.set_prefer_fast(a.cfg.settings.prefer_fast);
         tray::add(hwnd, a.icon);
         SetTimer(hwnd, TIMER_FRAME, 15, None);
         SetTimer(hwnd, TIMER_AUDIO, 500, None);
@@ -222,7 +226,7 @@ impl App {
         let Some(i) = self.cfg_index(id) else { return };
         keep_on_screen(&mut self.cfg.mascots[i]);
         let cfg = self.cfg.mascots[i].clone();
-        match Mascot::create(self.hinstance, self.mem_dc, &cfg, self.cfg.settings.always_on_top) {
+        match Mascot::create(self.hinstance, self.mem_dc, &cfg, self.cfg.settings.stacking, self.cfg.settings.locked) {
             Ok(m) => {
                 self.cfg.mascots[i].width = m.width() as u32;
                 self.mascots.push(m);
@@ -311,10 +315,38 @@ impl App {
         }
     }
 
-    pub fn set_always_on_top(&mut self, on: bool) {
-        self.cfg.settings.always_on_top = on;
+    /// Lock (click-through) or unlock every mascot.
+    pub fn set_locked(&mut self, locked: bool) {
+        self.cfg.settings.locked = locked;
         for m in &self.mascots {
-            m.set_topmost(on);
+            m.set_click_through(locked);
+        }
+        self.dirty = true;
+        panel::refresh_settings();
+    }
+
+    /// Read fast music (drum & bass...) at its full tempo instead of half of it.
+    pub fn set_prefer_fast(&mut self, on: bool) {
+        self.cfg.settings.prefer_fast = on;
+        self.capture.set_prefer_fast(on);
+        self.dirty = true;
+    }
+
+    /// Make one mascot bigger or smaller by a factor (1.15 = 15% bigger).
+    pub fn resize_mascot(&mut self, id: u64, factor: f64) {
+        let Some(m) = self.mascots.iter_mut().find(|m| m.id == id) else { return };
+        let width = ((m.current_width() as f64 * factor).round() as usize).clamp(60, 1600);
+        m.resize(width);
+        let (x, y) = m.position();
+        let w = m.current_width();
+        self.remember_geometry(id, x, y, w);
+    }
+
+    /// Above other windows, like a normal window, or behind everything.
+    pub fn set_stacking(&mut self, stacking: Stacking) {
+        self.cfg.settings.stacking = stacking;
+        for m in &self.mascots {
+            m.set_stacking(stacking);
         }
         self.dirty = true;
     }
@@ -366,7 +398,10 @@ impl App {
         let Some(r) = &self.reading else { return "Starting...".into() };
         let tempo = if self.cfg.settings.auto_tempo {
             match (r.state.playing, r.state.bpm) {
-                (true, Some(b)) => format!("{:.0} BPM (detected)", b * self.cfg.settings.correction),
+                (true, Some(b)) => {
+                    let shown = b * self.cfg.settings.correction;
+                    format!("{:.0} BPM (detected; double-time would be {:.0})", shown, shown * 2.0)
+                }
                 (true, None) => "listening for the beat...".to_string(),
                 (false, _) => "nothing playing: mascots paused".to_string(),
             }
@@ -381,6 +416,14 @@ impl App {
         let now = Instant::now();
         let dt = (now.duration_since(self.last_tick).as_secs_f64() * 1000.0).min(100.0);
         self.last_tick = now;
+        // In "behind all windows" mode, keep pushing the mascots to the back about once a second, in
+        // case something (a click on a mascot, a fullscreen app closing) brought one forward.
+        self.ticks = self.ticks.wrapping_add(1);
+        if self.cfg.settings.stacking == Stacking::Behind && self.ticks % 66 == 0 {
+            for m in &self.mascots {
+                m.set_stacking(Stacking::Behind);
+            }
+        }
         let tv = TempoView::new(&self.cfg.settings, self.reading.as_ref());
         for m in &mut self.mascots {
             let Some(c) = self.cfg.mascots.iter().find(|c| c.id == m.id) else { continue };
@@ -414,7 +457,10 @@ unsafe fn keep_on_screen(m: &mut MascotConfig) {
 unsafe fn show_tray_menu(hwnd: HWND) {
     let items: Vec<(String, bool)> = app().cfg.mascots.iter().map(|m| (m.name(), m.enabled)).collect();
     let Ok(menu) = CreatePopupMenu() else { return };
+    let locked = app().cfg.settings.locked;
     let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN_PANEL, w!("Open control panel"));
+    let lock_flags = if locked { MF_STRING | MF_CHECKED } else { MF_STRING };
+    let _ = AppendMenuW(menu, lock_flags, CMD_TRAY_LOCK, w!("Lock mascots (click-through)"));
     if !items.is_empty() {
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
     }
@@ -434,6 +480,7 @@ unsafe fn show_tray_menu(hwnd: HWND) {
 
     match cmd {
         CMD_OPEN_PANEL => app().open_panel(),
+        CMD_TRAY_LOCK => app().set_locked(!locked),
         CMD_QUIT => app().quit(),
         c if c >= CMD_TRAY_MASCOT_BASE => {
             let a = app();

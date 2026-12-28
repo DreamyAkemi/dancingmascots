@@ -108,8 +108,9 @@ fn scaling_down_keeps_the_proportions_and_transparency() {
     assert_eq!((anim.width, anim.height), (20, 15));
     assert_eq!(anim.frames[0].bgra.len(), 20 * 15 * 4);
     assert_eq!(alpha(&anim, 0, 0, 0), 0);
-    // never enlarges beyond the GIF's own size
-    assert_eq!(load_scaled(&path, 500, false).unwrap().width, W as usize);
+    // can be enlarged (smoothly), but only up to 4x the GIF's own size
+    assert_eq!(load_scaled(&path, 100, false).unwrap().width, 100);
+    assert_eq!(load_scaled(&path, 500, false).unwrap().width, W as usize * 4);
     std::fs::remove_file(path).ok();
 }
 
@@ -204,4 +205,25 @@ fn player_speed_scales_time_and_zero_pauses() {
     let mut paused = Player::new(&anim_with_delays(&[100, 100]));
     assert!(!paused.advance(10_000.0, 0.0));
     assert_eq!(paused.current(), 0);
+}
+
+#[test]
+fn enlarging_is_smooth_and_keeps_transparency() {
+    // A 2x1 picture, left pixel opaque red and right pixel transparent, enlarged to 6x1: alpha must fade
+    // from opaque to transparent, never jump or overshoot.
+    let src = [255u8, 0, 0, 255, 0, 0, 0, 0];
+    let out = scale_to_premultiplied_bgra(&src, 2, 1, 6, 1, false);
+    let alphas: Vec<u8> = out.chunks(4).map(|p| p[3]).collect();
+    assert_eq!(alphas[0], 255);
+    assert_eq!(alphas[5], 0);
+    assert!(alphas.windows(2).all(|w| w[0] >= w[1]), "alpha should only fall: {alphas:?}");
+    assert!(alphas[2] > 0 && alphas[2] < 255, "there is a soft edge: {alphas:?}");
+}
+
+#[test]
+fn solid_colour_survives_enlarging() {
+    let src: Vec<u8> = (0..4).flat_map(|_| [10u8, 100, 200, 255]).collect(); // 2x2 solid
+    for px in scale_to_premultiplied_bgra(&src, 2, 2, 7, 5, false).chunks(4) {
+        assert_eq!(px, &[200, 100, 10, 255]);
+    }
 }

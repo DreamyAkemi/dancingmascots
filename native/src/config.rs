@@ -6,6 +6,31 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Where the mascots sit relative to other windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stacking {
+    /// Always in front of every other window.
+    #[default]
+    Above,
+    /// An ordinary window: other windows can cover it, and it comes forward when you click it.
+    Normal,
+    /// Behind every other window, just above the desktop. Visible only when the desktop is.
+    Behind,
+}
+
+impl Stacking {
+    pub const ALL: [Stacking; 3] = [Stacking::Above, Stacking::Normal, Stacking::Behind];
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|&s| s == self).unwrap_or(0)
+    }
+
+    pub fn from_index(i: usize) -> Self {
+        Self::ALL.get(i).copied().unwrap_or_default()
+    }
+}
+
 /// Settings that apply to every mascot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -19,13 +44,17 @@ pub struct Settings {
     pub correction: f64,
     /// Multiplier applied to every mascot's speed.
     pub global_speed: f64,
-    /// Keep mascots above other windows.
-    pub always_on_top: bool,
+    /// Where mascots sit relative to other windows.
+    pub stacking: Stacking,
+    /// Read fast music (drum & bass, hardstyle...) at its full tempo instead of half of it.
+    pub prefer_fast: bool,
+    /// Click-through: mouse clicks pass straight through the mascots.
+    pub locked: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { audio_device: None, auto_tempo: true, manual_bpm: 120.0, correction: 1.0, global_speed: 1.0, always_on_top: true }
+        Self { audio_device: None, auto_tempo: true, manual_bpm: 120.0, correction: 1.0, global_speed: 1.0, stacking: Stacking::Above, prefer_fast: false, locked: false }
     }
 }
 

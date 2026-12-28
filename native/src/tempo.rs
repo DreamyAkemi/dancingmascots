@@ -27,6 +27,15 @@ const HOLD_MAX_SEC: f64 = 45.0;
 const FALLBACK_AFTER_SEC: f64 = 30.0;
 const FALLBACK_MIN_CONFIDENCE: f64 = 0.25;
 
+/// "Prefer fast tempo" mode: a detected tempo below this is checked for a double-time reading.
+const PROMOTE_BELOW_BPM: f64 = 95.0;
+/// ... but the doubled tempo may not exceed this.
+const PROMOTE_MAX_BPM: f64 = 200.0;
+/// ... and is only taken when the beats in between the strong ones carry at least this fraction of
+/// the strong beats' energy. Drum & bass has its backbone every second beat (so it reads as 87) but
+/// also ghost notes and hats on the beats in between; a genuinely slow song has far less there.
+pub const PROMOTE_SUPPORT: f64 = 0.55;
+
 /// Tunable settings. `Default` gives the values the Electron version uses.
 #[derive(Debug, Clone)]
 pub struct TempoConfig {
@@ -40,11 +49,14 @@ pub struct TempoConfig {
     pub silence_level: f64,
     /// Silence must last this long to count as "stopped".
     pub silence_hold_sec: f64,
+    /// `Some(x)`: if a tempo under 95 BPM has at least `x` times as much support at double speed,
+    /// report the double (87 -> 174). Off by default, because some real songs are slow.
+    pub promote_double: Option<f64>,
 }
 
 impl Default for TempoConfig {
     fn default() -> Self {
-        Self { rate: 50.0, window_sec: 7.0, min_bpm: 70.0, max_bpm: 180.0, silence_level: 0.002, silence_hold_sec: 2.0 }
+        Self { rate: 50.0, window_sec: 7.0, min_bpm: 70.0, max_bpm: 180.0, silence_level: 0.002, silence_hold_sec: 2.0, promote_double: None }
     }
 }
 
@@ -189,6 +201,16 @@ impl TempoTracker {
         }
     }
 
+    /// Switch the "prefer fast tempo" mode (see [`TempoConfig::promote_double`]) on or off.
+    pub fn set_prefer_fast(&mut self, on: bool) {
+        let new = if on { Some(PROMOTE_SUPPORT) } else { None };
+        if self.cfg.promote_double != new {
+            self.cfg.promote_double = new;
+            self.pending.clear(); // readings made under the old rule shouldn't vote
+            self.weak.clear();
+        }
+    }
+
     /// True while sound has been heard within the last `silence_hold_sec` seconds.
     pub fn playing(&self) -> bool {
         self.last_t - self.last_loud_t <= self.cfg.silence_hold_sec
@@ -271,6 +293,17 @@ impl TempoTracker {
             if weighted > best_score {
                 best_score = weighted;
                 best_bpm = bpm;
+            }
+        }
+        // Optional: prefer the double-time reading of a slow-looking tempo (see PROMOTE_* above).
+        if let Some(support) = self.cfg.promote_double {
+            if best_bpm < PROMOTE_BELOW_BPM && best_bpm * 2.0 <= PROMOTE_MAX_BPM {
+                let period = 60.0 / best_bpm * rate;
+                let on_beats = Self::comb(&env, period, 12).0;
+                let doubled = Self::comb(&env, period / 2.0, 12).0;
+                if on_beats > 0.0 && doubled >= support * on_beats {
+                    best_bpm *= 2.0;
+                }
             }
         }
         // Confidence: how far the winner stands out from a typical (median) candidate.

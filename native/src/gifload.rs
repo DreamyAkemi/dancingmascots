@@ -51,7 +51,7 @@ fn delay_to_ms(delay: u16) -> u32 {
 }
 
 /// Decode `path`, compose every frame, and scale each to `target_w` pixels wide (keeping the
-/// proportions; never larger than the GIF itself).
+/// proportions; up to 4x the GIF's own size and 1600 px, enlarged smoothly).
 pub fn load_scaled(path: &Path, target_w: usize, flip: bool) -> Result<Animation, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > MAX_FILE_BYTES {
@@ -67,7 +67,8 @@ pub fn load_scaled(path: &Path, target_w: usize, flip: bool) -> Result<Animation
         return Err("GIF dimensions are not supported".into());
     }
     let (sw, sh) = (sw as usize, sh as usize);
-    let dw = target_w.clamp(16, sw);
+    let max_w = (sw * 4).min(1600).max(16);
+    let dw = target_w.clamp(16, max_w);
     let dh = ((dw * sh) as f64 / sw as f64).round().max(1.0) as usize;
 
     let mut canvas = vec![0u8; sw * sh * 4]; // the full-size picture so far (straight RGBA)

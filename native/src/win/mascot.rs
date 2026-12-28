@@ -7,8 +7,8 @@
 //! Drag to move, scroll to resize, right-click for a small menu.
 
 use super::app::{app, CMD_HIDE, CMD_OPEN_PANEL, CMD_QUIT};
-use mascots_core::config::MascotConfig;
-use mascots_core::gifload::{load_scaled, Animation, Player};
+use mascots_core::config::{MascotConfig, Stacking};
+use mascots_core::gifload::{gif_size, load_scaled, Animation, Player};
 use std::path::PathBuf;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
@@ -23,6 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub const CLASS_NAME: PCWSTR = w!("DancingMascotsNativeMascot");
 const TIMER_RESIZE: usize = 2;
 const CMD_FLIP: usize = 4;
+const CMD_LOCK: usize = 8;
 
 pub struct Mascot {
     pub id: u64,
@@ -45,10 +46,16 @@ pub struct Mascot {
 impl Mascot {
     /// Create the window for `cfg`. The returned box must stay alive as long as the window does (the
     /// window keeps a pointer to it).
-    pub unsafe fn create(hinstance: HINSTANCE, mem_dc: HDC, cfg: &MascotConfig, always_on_top: bool) -> Result<Box<Mascot>, String> {
+    pub unsafe fn create(hinstance: HINSTANCE, mem_dc: HDC, cfg: &MascotConfig, stacking: Stacking, click_through: bool) -> Result<Box<Mascot>, String> {
         let path = PathBuf::from(&cfg.path);
         let dpi = GetDpiForSystem() as f64 / 96.0;
-        let target_w = if cfg.width > 0 { cfg.width as usize } else { (260.0 * dpi).round() as usize };
+        // A new mascot starts about 260 px wide (scaled for the display), but never larger than its GIF.
+        let target_w = if cfg.width > 0 {
+            cfg.width as usize
+        } else {
+            let native = gif_size(&path).map(|(w, _)| w as usize).unwrap_or(260);
+            ((260.0 * dpi).round() as usize).min(native)
+        };
         let anim = load_scaled(&path, target_w, cfg.flip).map_err(|e| format!("{}: {e}", cfg.path))?;
         let player = Player::new(&anim);
 
@@ -73,8 +80,11 @@ impl Mascot {
 
         // Layered (per-pixel transparency) + no taskbar button + never takes focus; topmost if wanted.
         let mut ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        if always_on_top {
+        if stacking == Stacking::Above {
             ex |= WS_EX_TOPMOST;
+        }
+        if click_through {
+            ex |= WS_EX_TRANSPARENT;
         }
         let hwnd = CreateWindowExW(
             ex,
@@ -94,6 +104,7 @@ impl Mascot {
         boxed.hwnd = hwnd;
         boxed.present();
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        boxed.set_stacking(stacking);
         Ok(boxed)
     }
 
@@ -181,12 +192,38 @@ impl Mascot {
         }
     }
 
-    /// Put the window above (or let it sink below) other windows.
-    pub fn set_topmost(&self, topmost: bool) {
+    /// Where the window sits relative to other windows.
+    pub fn set_stacking(&self, stacking: Stacking) {
         unsafe {
-            let after = if topmost { HWND_TOPMOST } else { HWND_NOTOPMOST };
+            let after = match stacking {
+                Stacking::Above => HWND_TOPMOST,
+                Stacking::Normal => HWND_NOTOPMOST,
+                Stacking::Behind => HWND_BOTTOM, // also drops "topmost" if it had it
+            };
             let _ = SetWindowPos(self.hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
+    }
+
+    /// Locked = clicks pass straight through the mascot to whatever is underneath.
+    pub fn set_click_through(&self, on: bool) {
+        unsafe {
+            let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            let flag = WS_EX_TRANSPARENT.0 as isize;
+            let new = if on { ex | flag } else { ex & !flag };
+            if new != ex {
+                SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, new);
+            }
+        }
+    }
+
+    /// The current picture width in pixels.
+    pub fn current_width(&self) -> usize {
+        self.anim.width
+    }
+
+    /// The current top-left corner on screen.
+    pub fn position(&self) -> (i32, i32) {
+        (self.x, self.y)
     }
 
     pub fn move_to(&mut self, x: i32, y: i32) {
@@ -248,6 +285,7 @@ unsafe fn show_menu(hwnd: HWND) {
     let Ok(menu) = CreatePopupMenu() else { return };
     let flip_flags = if flip { MF_STRING | MF_CHECKED } else { MF_STRING };
     let _ = AppendMenuW(menu, flip_flags, CMD_FLIP, w!("Flip horizontally"));
+    let _ = AppendMenuW(menu, MF_STRING, CMD_LOCK, w!("Lock all mascots (click-through)"));
     let _ = AppendMenuW(menu, MF_STRING, CMD_HIDE, w!("Hide this mascot"));
     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
     let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN_PANEL, w!("Open control panel"));
@@ -259,6 +297,7 @@ unsafe fn show_menu(hwnd: HWND) {
 
     match cmd {
         CMD_FLIP => app().set_flip(id, !flip),
+        CMD_LOCK => app().set_locked(true),
         CMD_HIDE => app().set_enabled(id, false),
         CMD_OPEN_PANEL => app().open_panel(),
         CMD_QUIT => app().quit(),

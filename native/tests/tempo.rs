@@ -134,3 +134,61 @@ fn holds_the_last_confident_tempo_through_beatless_sections() {
     assert!((seen[3].bpm.unwrap() / 124.0 - 1.0).abs() < 0.02, "and ~124 after the drop: {:?}", seen[3].bpm);
     assert!(seen[3].trusted);
 }
+
+// ---- "prefer fast tempo" mode (drum & bass and similar read as half their tempo by default) ----
+
+/// Kick/snare backbone every second beat (strong) with weaker hits on the beats in between.
+fn backbone_pattern(bpm: f64, strong: f64, between: f64, fast_mode: bool) -> Option<f64> {
+    let mut rng = Lcg(5);
+    let mut tr = TempoTracker::default();
+    tr.set_prefer_fast(fast_mode);
+    let beat = 60.0 / bpm;
+    let (mut t, mut st) = (0.0, tr.update());
+    while t < 16.0 {
+        let n = (t / beat).floor() as i64;
+        let phase = (t % beat) / beat;
+        let amp = if n % 2 == 0 { strong } else { between };
+        tr.push(t, amp * (-phase * 25.0).exp() + rng.next() * 3.0, 0.1);
+        t += 1.0 / 60.0;
+        if half_second_tick(t, 1.0 / 60.0) {
+            st = tr.update();
+        }
+    }
+    st.bpm
+}
+
+#[test]
+fn fast_music_reads_as_half_time_by_default() {
+    // The behaviour behind "Take It Away shows 87 instead of 174": documented here so a change is deliberate.
+    let got = backbone_pattern(174.0, 20.0, 9.0, false).unwrap();
+    assert!((got / 87.0 - 1.0).abs() < 0.03, "got {got}");
+}
+
+#[test]
+fn prefer_fast_mode_reads_drum_and_bass_at_full_tempo() {
+    for between in [9.0, 7.0] {
+        let got = backbone_pattern(174.0, 20.0, between, true).unwrap();
+        assert!((got / 174.0 - 1.0).abs() < 0.03, "between={between}: got {got}");
+    }
+}
+
+#[test]
+fn prefer_fast_mode_leaves_normal_tempos_alone() {
+    // 100 BPM with an alternating strong/medium backbone and 128 BPM four-on-the-floor must not move.
+    let pop = backbone_pattern(100.0, 20.0, 10.0, true).unwrap();
+    assert!((pop / 100.0 - 1.0).abs() < 0.03, "pop got {pop}");
+    let mut rng = Lcg(1);
+    let mut tr = TempoTracker::default();
+    tr.set_prefer_fast(true);
+    let beat = 60.0 / 128.0;
+    let (mut t, mut st) = (0.0, tr.update());
+    while t < 14.0 {
+        let phase = (t % beat) / beat;
+        tr.push(t, 20.0 * (-phase * 25.0).exp() + rng.next() * 3.0, 0.1);
+        t += 1.0 / 60.0;
+        if half_second_tick(t, 1.0 / 60.0) {
+            st = tr.update();
+        }
+    }
+    assert!((st.bpm.unwrap() / 128.0 - 1.0).abs() < 0.02, "house got {:?}", st.bpm);
+}
