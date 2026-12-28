@@ -112,10 +112,6 @@ impl Capture {
         c
     }
 
-    pub fn selected(&self) -> Option<&str> {
-        self.selected.as_deref()
-    }
-
     /// Choose a device by name, or `None` to follow the Windows default output.
     pub fn select(&mut self, device: Option<String>) {
         self.selected = device;

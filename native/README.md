@@ -11,26 +11,26 @@ device**. The Electron app in the repository root keeps shipping as 1.x until th
 | 1 | **Tempo engine**: port of `src/shared/tempo.js`, same tests plus a "120 BPM must not read as 60" test | done (`src/tempo.rs`, `tests/tempo.rs`) |
 | 2 | One transparent mascot window playing a GIF (Win32 layered window, GIF frames pre-scaled to the shown size). Speed comes from a BPM you set; real audio is stage 3 | built, **needs a test on Windows** |
 | 3 | Audio capture with an output-device picker (WASAPI loopback through `cpal`), FFT and spectral flux, silence handling, reconnect after device changes | built, **needs a test on Windows** (analysis tested with synthetic audio; the device code can only be tested by running it) |
-| 4 | Control panel and tray icon (the panel window only exists while open, so idle memory stays tiny) | |
+| 4 | Control panel and tray icon (the panel window only exists while open, so idle memory stays tiny), several mascots, saved settings | built, **needs a test on Windows** (settings file logic is tested; the windows can only be tested by running them) |
 | 5 | Multi-monitor, pause on fullscreen, launch at startup, installer | |
 
-## Trying stages 2 and 3
+## Trying it
 
-Download `DancingMascots-native-windows` from the **Actions** tab (latest green "Native build" run) and
-either drag a `.gif` onto `dancing-mascots-native.exe`, or run it from a terminal:
+Download `DancingMascots-native-windows` from the **Actions** tab (open the latest green **Native build**
+run, not "Build Windows app", which is the Electron one) and run `dancing-mascots-native.exe`. Windows may
+warn about an unknown publisher the first time: *More info, then Run anyway*.
 
-```
-dancing-mascots-native.exe file.gif [--device "SteelSeries Sonar - Media"] [--base-bpm 120] [--width 260]
-dancing-mascots-native.exe --list-devices
-```
-
-By default it **follows the tempo of the music** playing on your Windows default output. Right-click the
-mascot, then **Listen to** to pick any other output device (for example your music device, so voice chat
-doesn't make it dance). The top of the menu says what it hears and what tempo it uses. It reconnects by
-itself if the device changes or disappears. `--bpm 128` (or the menu) switches to a fixed tempo instead.
-
-Drag to move, scroll to resize, right-click for the menu. Clicks pass through the transparent parts of
-the picture.
+- The **control panel** opens on first run. Add GIFs with **Add GIFs...** or by dropping them on the panel
+  (or drag a `.gif` onto the .exe). Each mascot gets its own on/off switch, speed, flip and "loop looks right
+  at" tempo.
+- **Listen to** chooses which output device it hears (for example your music device, so voice chat doesn't
+  make it dance), or follows the Windows default. It follows the music's tempo, with a manual BPM and a
+  half/double-time correction if detection is off.
+- Closing the panel keeps the mascots dancing; the **tray icon** (near the clock) brings it back, and its
+  right-click menu switches mascots on and off or quits.
+- On the mascots themselves: drag to move, scroll to resize, right-click for a small menu.
+- Everything is remembered in `%APPDATA%\DancingMascotsNative\config.json`.
+- `dancing-mascots-native.exe --list-devices` shows the output devices.
 
 ## Working on it
 
